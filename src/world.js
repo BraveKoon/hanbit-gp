@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HW, clamp } from './track.js';
+import { PitLane } from './pitlane.js';
 import { rng, canvas, ctex, noiseTexture, patch } from './tex.js';
 const ss = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const BRANDS = [['HANBIT', '#0b2a6b', '#fff'], ['NAMU OIL', '#0c5c38', '#ffe26a'], ['VOLTA', '#111', '#e8ff3c'], ['MIRINAE', '#5a1a8a', '#fff'], ['SORA AIR', '#e9f2fa', '#0a5fb4'], ['KESTREL', '#c4161c', '#fff'], ['DURU TYRES', '#f2c200', '#151515'], ['ONNURI BANK', '#0e7f8c', '#fff'], ['PULSAR', '#151a22', '#ff6a2b'], ['BADA', '#e8ecef', '#c4161c']];
@@ -15,6 +16,7 @@ export const CONDITIONS = {
   day: { sun: [.45, .62, .35], sunCol: 0xfff1dc, sunI: 3.9, hemi: .35, env: .88, fog: 0xb9cbdc, fogD: .00042, expo: 1.02, cloud: .46, wet: 0, top: [.13, .30, .66], hor: [.62, .75, .88], sunset: 0, lamp: 0 },
   sunset: { sun: [-.80, .17, .42], sunCol: 0xffa860, sunI: 3.6, hemi: .28, env: .85, fog: 0xd9a988, fogD: .00055, expo: .98, cloud: .52, wet: 0, top: [.14, .22, .46], hor: [.98, .58, .34], sunset: 1, lamp: 1 },
   night: { sun: [.32, .86, .30], sunCol: 0xdfe8ff, sunI: 2.1, hemi: .30, env: 1.0, fog: 0x0b1220, fogD: .00062, expo: 1.12, cloud: .35, wet: 0, top: [.006, .010, .026], hor: [.050, .058, .095], sunset: 0, lamp: 1, night: 1 },
+  mixed: { sun: [.32, .66, .40], sunCol: 0xe9eef2, sunI: 1.7, hemi: .45, env: .92, fog: 0x9aa6b0, fogD: .0009, expo: 1.0, cloud: .92, wet: 0, sky: .5, top: [.24, .32, .44], hor: [.58, .65, .72], sunset: 0, lamp: 1 },
   rain: { sun: [.3, .7, .4], sunCol: 0xcfd8e2, sunI: .75, hemi: .55, env: .95, fog: 0x8b969f, fogD: .0016, expo: 1.0, cloud: 1.0, wet: 1, top: [.33, .37, .42], hor: [.55, .59, .63], sunset: 0, lamp: 1 },
 };
 
@@ -55,12 +57,13 @@ export class World {
     this.hemi = new THREE.HemisphereLight(0xcfe0f2, 0x4a5236, .3); this.scene.add(this.sun, this.sun.target, this.hemi);
   }
   setCondition(name) {
-    const c = CONDITIONS[name]; this.cond = c; this.condName = name; const U = this.skyU; this.sunDir = new THREE.Vector3(...c.sun).normalize(); U.sunD.value.copy(this.sunDir); U.top.value.set(...c.top); U.hor.value.set(...c.hor); U.cloud.value = c.cloud; U.sunset.value = c.sunset; U.wet.value = c.wet; U.night.value = c.night || 0; this.u.uNight.value = c.night ? 1 : c.lamp ? .45 : 0;
+    const c = CONDITIONS[name]; this.cond = c; this.condName = name; const U = this.skyU; this.sunDir = new THREE.Vector3(...c.sun).normalize(); U.sunD.value.copy(this.sunDir); U.top.value.set(...c.top); U.hor.value.set(...c.hor); U.cloud.value = c.cloud; U.sunset.value = c.sunset; U.wet.value = c.sky ?? c.wet; U.night.value = c.night || 0; this.u.uNight.value = c.night ? 1 : c.lamp ? .45 : 0;
     const tm = this.R.toneMapping; this.R.toneMapping = THREE.NoToneMapping; this.skyCam.update(this.R, this.skyScene); this.env?.dispose(); this.env = this.pm.fromCubemap(this.skyRT.texture); this.R.toneMapping = tm;
     this.scene.background = this.skyRT.texture; this.scene.environment = this.env.texture; this.scene.environmentIntensity = c.env; this.scene.fog = new THREE.FogExp2(c.fog, c.fogD);
     this.sun.color.set(c.sunCol); this.sun.intensity = c.sunI; this.hemi.intensity = c.hemi; this.u.uWet.value = c.wet; this.R.toneMappingExposure = c.expo;
     for (const m of this.lamps || []) m.emissiveIntensity = c.lamp ? m.userData.on : m.userData.off;
   }
+  setWet(w) { this.u.uWet.value = w; } // 달리는 중에 바뀌는 노면 물기
   follow(p) { const s = 3; const x = Math.round(p.x / s) * s, z = Math.round(p.z / s) * s; this.sun.target.position.set(x, p.y, z); this.sun.position.set(x, p.y, z).addScaledVector(this.sunDir, 200); }
 
   // lats(i) -> [[횡거리, 높이보정, a0..a3]] 형태의 단면을 트랙을 따라 압출
@@ -127,7 +130,7 @@ c=mix(c,kc,K);gR=mix(gR,.55,K);gB=1.-K;c*=1.-.38*uWet;diffuseColor.rgb*=c;}`,
     const n = this.noise.image.data, S = 512, f = (x, y, ch) => { x = ((x % 1) + 1) % 1 * S; y = ((y % 1) + 1) % 1 * S; const i = x | 0, j = y | 0, u = x - i, v = y - j, g = (a, b) => n[((b % S) * S + a % S) * 4 + ch] / 255; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v; }; this.nf = f;
     this.ground = (x, z) => {
       let a = 0, b = 0, m = 1e18, mi = 0; for (const p of pts) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; const w = 1 / (d * d + 1e4); a += w * p[2]; b += w; if (d < m) { m = d; mi = p[3]; } }
-      const d = Math.sqrt(m), dx = x - T.x[mi], dz = z - T.z[mi], left = dx * T.tz[mi] - dz * T.tx[mi] > 0, bw = (left ? T.L : T.R).w[mi]; const pit = !left && z > 0 && z < 75 && x > -420 && x < 420;
+      const d = Math.sqrt(m), dx = x - T.x[mi], dz = z - T.z[mi], left = dx * T.tz[mi] - dz * T.tx[mi] > 0, bw = (left ? T.L : T.R).w[mi]; const pit = !left && z > 0 && z < 75 && x > -430 && x < 465;
       const near = 1 - ss(bw + 1, bw + 22, d); let h = a / b; h = h * (1 - near) + T.y[mi] * near;
       h += this.th.hill * (ss(45, 260, d) * (f(x * .0011, z * .0011, 0) - .45) * 30 + ss(260, 1100, d) * (20 + 90 * f(x * .0006 + .4, z * .0006, 0))); if (this.th.peak) { const e = 1 - Math.abs(f(x * .00085 + .13, z * .00085 + .4, 0) * 2 - 1), q = f(x * .0042, z * .0042, 1) - .5; h += ss(300, 1150, d) * this.th.peak * (.22 + e * e * .85 + q * .34); } if (this.th.palm) h += ss(40, 160, d) * Math.abs(f(x * .0032, z * .0018, 1) - .5) * 26; if (this.th.city) h -= ss(75, 120, -z) * 16; return { h: h - .30 - 1.6 * (pit ? 1 : near), d, bw, mi, left, pit };
     };
@@ -146,13 +149,13 @@ c=mix(c,kc,K);gR=mix(gR,.55,K);gB=1.-K;c*=1.-.38*uWet;diffuseColor.rgb*=c;}`,
     const fm = new THREE.MeshStandardMaterial({ map: fence, transparent: true, side: THREE.DoubleSide, depthWrite: false, roughness: .6, metalness: .3, opacity: .75 });
     const posts = [], cols = 15;
     for (const sg of [1, -1]) {
-      const S = sg > 0 ? T.L : T.R, kind = (i) => S.type[i] ? 1 : (T.k[i] === 0 || Math.abs(T.k[i]) < .0022) && Math.floor(i / 90) % 3 !== 1 ? 0 : 2; let a = 0;
-      while (a < T.N) { const k = kind(a); let b = a + 1; while (b < T.N && kind(b) === k && b - a < 160) b++; const H = k === 1 ? 1.25 : 1.05, per = [40, 6, 4][k]; const g = this.ribbon((ii, i) => { const w = S.w[ii], u = sg * i * T.ds / per; return [[sg * w, -.3, u, 0], [sg * w, H, u, 1], [sg * (w + (k === 1 ? .9 : .28)), H, u, 1], [sg * (w + (k === 1 ? .9 : .28)), -.6, u, 0]]; }, a, b, 1, sg > 0); const m = new THREE.Mesh(g, mats[k]); m.castShadow = m.receiveShadow = true; this.scene.add(m);
+      const S = sg > 0 ? T.L : T.R, kind = (i) => sg < 0 && T.pit.open(T.rel(i * T.ds)) ? 3 : S.type[i] ? 1 : (T.k[i] === 0 || Math.abs(T.k[i]) < .0022) && Math.floor(i / 90) % 3 !== 1 ? 0 : 2; let a = 0;
+      while (a < T.N) { const k = kind(a); let b = a + 1; while (b < T.N && kind(b) === k && b - a < 160) b++; if (k === 3) { a = b; continue; } const H = k === 1 ? 1.25 : 1.05, per = [40, 6, 4][k]; const g = this.ribbon((ii, i) => { const w = S.w[ii], u = sg * i * T.ds / per; return [[sg * w, -.3, u, 0], [sg * w, H, u, 1], [sg * (w + (k === 1 ? .9 : .28)), H, u, 1], [sg * (w + (k === 1 ? .9 : .28)), -.6, u, 0]]; }, a, b, 1, sg > 0); const m = new THREE.Mesh(g, mats[k]); m.castShadow = m.receiveShadow = true; this.scene.add(m);
         if (!(sg < 0 && this.inPit(a * T.ds))) { const f = new THREE.Mesh(this.ribbon((ii, i) => { const w = S.w[ii] + .5, u = i * T.ds / 1.6; return [[sg * w, H - .1, u, 0], [sg * w, 3.6, u, 1.6], [sg * (w - .45), 4.2, u, 2]]; }, a, b, 1), fm); f.renderOrder = 3; this.scene.add(f); for (let i = a - a % 4; i < b; i += 4) { const q = T.pos(i * T.ds, sg * (S.w[i] + .56)); posts.push([q.x, q.y + 1.9, q.z, q.psi]); } } a = b; }
     }
     const pg = new THREE.InstancedMesh(new THREE.BoxGeometry(.09, 4.2, .09), new THREE.MeshStandardMaterial({ color: 0x8a9196, roughness: .5, metalness: .6 }), posts.length), o = new THREE.Object3D(); posts.forEach((p, i) => { o.position.set(p[0], p[1], p[2]); o.rotation.y = p[3]; o.updateMatrix(); pg.setMatrixAt(i, o.matrix); }); pg.castShadow = false; this.scene.add(pg);
   }
-  inPit(s) { const L = this.T.len; s = ((s % L) + L) % L; return s < 290 || s > L - 330; }
+  inPit(s) { const L = this.T.len; s = ((s % L) + L) % L; return s < 325 || s > L - 500; }
   stands() {
     const T = this.T, r = rng(5), crowd = ctex(2048, 128, (g, w, h) => {
       g.clearRect(0, 0, w, h); const pal = ['#c8cdd2', '#e9e9e6', '#b8262b', '#1d3f86', '#20242b', '#d98a1d', '#2f6f4a', '#8d2f5e', '#5d6b79', '#e3c43c', '#111418', '#7ea6c9'], skin = ['#e0b08c', '#c98f68', '#f0c8a6', '#8c5a3c'];
@@ -193,7 +196,7 @@ c=mix(c,kc,K);gR=mix(gR,.55,K);gB=1.-K;c*=1.-.38*uWet;diffuseColor.rgb*=c;}`,
     const st = new THREE.MeshStandardMaterial({ color: 0x24292e, roughness: .5, metalness: .6 }), gs = 16; box(gs, HW + 2.2, .5, 8.2, .5, st, -.3); box(gs, -HW - 2.2, .5, 8.2, .5, st, -.3); box(gs, 0, HW * 2 + 4.9, 1.1, .7, st, 7.2);
     const bt = ctex(1024, 96, (g, w, h) => { g.fillStyle = '#0b2a6b'; g.fillRect(0, 0, w, h); g.fillStyle = '#fff'; g.font = '800 64px "Saira Condensed",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(T.def.en, w / 2, h / 2 + 4); }); const bp = T.pos(gs - .37, 0), bn = new THREE.Mesh(new THREE.PlaneGeometry(HW * 2 + 4, 1.0), new THREE.MeshStandardMaterial({ map: bt, roughness: .6 })); bn.position.set(bp.x, bp.y + 7.75, bp.z); bn.rotation.y = bp.psi; this.scene.add(bn);
     this.startLights = []; const housing = new THREE.MeshStandardMaterial({ color: 0x0c0d0e, roughness: .7 }); for (let i = 0; i < 5; i++) { const d = (2 - i) * 1.5; box(gs - .2, d, .95, 1.75, .35, housing, 5.45, false); const lm = new THREE.MeshStandardMaterial({ color: 0x250404, emissive: 0xff1408, emissiveIntensity: 0, roughness: .4 }); this.startLights.push(lm); for (let j = 0; j < 2; j++) { const q = T.pos(gs - .39, d), m = new THREE.Mesh(new THREE.CircleGeometry(.31, 24), lm); m.position.set(q.x, q.y + 5.9 + j * .84, q.z); m.rotation.y = q.psi; this.scene.add(m); } }
-    void U; void teams;
+    this.crew = new PitLane(this); void U; void teams;
   }
   trees() {
     const T = this.T, th = this.th, r = rng(11), N = 4, S = 512;

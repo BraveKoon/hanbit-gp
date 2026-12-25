@@ -7,7 +7,7 @@ const old = read(KEY) || {}, p = read(KEY2) || {};
 const mig = () => { const o = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => ['hanbit:' + k, v])); return { best: o(old.best), bs: o(old.bs), ghost: old.ghost?.d ? { ['hanbit:' + old.ghost.cond]: { ...old.ghost, at: 0 } } : {} }; };
 export const profile = {
   name: '', xp: 0, credits: 0, livery: 'team', owned: ['team'], story: { done: 0, trust: 0, seen: [] }, stats: {}, feats: {}, daily: null, ...p,
-  set: { track: 'hanbit', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, ...old.set, ...p.set }, rec: p.rec || mig(),
+  set: { track: 'hanbit', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, ...old.set, ...p.set }, rec: p.rec || mig(),
 };
 delete profile.set.mode;
 export function saveProfile() {

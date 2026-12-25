@@ -8,7 +8,7 @@ export class Driver {
     let want = 0, cap = 1e9, lo = -HW + 1.05, hi = HW - 1.05; const myD = p.d, La = 4 + v * .45, lineA = T.line.dAt(p.s + La);
     const near = this.near || (this.near = []); near.length = 0;
     for (const e of all) {
-      if (e === me || e.out) continue; let g = e.car.p.s - p.s; if (g > T.len / 2) g -= T.len; if (g < -T.len / 2) g += T.len;
+      if (e === me || e.gone) continue; let g = e.car.p.s - p.s; if (g > T.len / 2) g -= T.len; if (g < -T.len / 2) g += T.len;
       if (g > -7.5 && g < 90) near.push([g, e.car]);
     }
     // 1) 나란히 달리는 차: 그 차가 차지한 차선을 피한다
@@ -25,6 +25,7 @@ export class Driver {
       const conflict = Math.abs(od - myD) < 2.3 || (Math.abs(clamp(lineA + this.off, lo, hi) - od) < 2.2 && g < 16);
       if (conflict) { const gap = g - 6.6 - v * .045; cap = Math.min(cap, gap > 0 ? Math.sqrt(o.vx * o.vx + 2 * 11 * gap) : o.vx + gap * 1.2); }
     }
+    if (me.blue && !blocked) want = (lineA > 0 ? -1 : 1) * 3.2; // 청색기: 레이싱 라인을 비켜준다
     if (lo > hi) { const m = (lo + hi) / 2; lo = hi = clamp(m, -HW + 1.05, HW - 1.05); }
     want = clamp(lineA + want, lo, hi) - lineA;
     // 옆이 좁아지면 뒤에 있는 쪽이 양보
@@ -39,12 +40,12 @@ export class Driver {
     let del = P.L * kap + clamp(ay / am, -1.05, 1.05) * .012 + (kap * v - c.r) * .07; const beta = Math.atan2(c.vy - P.b * c.r, v); if (Math.abs(beta) > .09) del += (beta - Math.sign(beta) * .09) * 1.2;
     inp.raw = clamp(del, -.32, .32);
     // 속도
-    const sk = this.skill * (1 - .02 * Math.min(1, Math.abs(this.off) / 3)), gk = Math.sqrt(c.grip() / (1 - .3 * c.wet)), offTrack = Math.abs(p.d) > HW + .5;
-    let vt = Math.min(this.prof.at(p.s + v * .06), this.prof.at(p.s + v * .16) + 6) * sk * gk * (1 - .10 * c.dirty) * (1 - .06 * c.dmg); if (offTrack) vt = Math.min(vt, 32); if (t < 28) vt *= .93; vt = Math.min(vt, cap);
+    const sk = this.skill * (1 - .02 * Math.min(1, Math.abs(this.off) / 3)), gk = c.pace(), offTrack = Math.abs(p.d) > HW + .5;
+    let vt = Math.min(this.prof.at(p.s + v * .06, gk), this.prof.at(p.s + v * .16, gk) + 6) * sk * (1 - .10 * c.dirty) * (1 - .05 * c.dmg); if (c.flat.some((f) => f)) vt = Math.min(vt * .8, 45); if (me.vcap) vt = Math.min(vt, me.vcap); if (me.blue) vt *= .94; if (offTrack) vt = Math.min(vt, 32); if (t < 28) vt *= .93; vt = Math.min(vt, cap);
     const e = vt - v; inp.thr = e > -.4 ? clamp(.45 + e * .45, 0, 1) : 0; inp.brk = e < -.9 ? clamp((-e - .5) * .34, 0, 1) : 0;
     if (Math.abs(c.slipR) > .13) inp.thr *= .4; inp.ers = c.ers > 1.2e6 && Math.abs(T.k[p.i]) < .002 && v > 40;
     // 멈춰버린 경우 트랙으로 복귀
-    if (t > 3 && c.v < 2.5) { this.stuck += dt; if (this.stuck > 3.2) { this.stuck = 0; const ps = p.s; c.place(ps, clamp(p.d, -4, 4)); c.vx = 12; } } else this.stuck = 0;
+    if (c.lane || c.dead) this.stuck = 0; else if (t > 3 && c.v < 2.5) { this.stuck += dt; if (this.stuck > 3.2) { this.stuck = 0; const ps = p.s; c.place(ps, clamp(p.d, -4, 4)); c.vx = 12; } } else this.stuck = 0;
     return inp;
   }
 }

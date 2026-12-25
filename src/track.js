@@ -114,6 +114,13 @@ export function buildTrack(def = TRACKS[0]) {
   T.sectors = [len * .335, len * .665];
   T.drs = def.drs ? def.drs(T) : autoDrs(T); // {det 감지, on 시작, off 끝}
 
+  // 피트레인(오른쪽, d<0). 위치는 출발선 기준이라 앞쪽이 음수
+  const pit = T.pit = { in0: -480, in1: -330, wall0: -345, wall1: 175, lim0: -270, lim1: 150, out0: 160, out1: 310, lane: -18.35, box: -24.1, inner: 15.2, boxS: (i) => -193 + 34 * i };
+  T.rel = (s) => (s > len / 2 ? s - len : s);
+  pit.mid = (r) => (r <= pit.in0 || r >= pit.out1 ? 0 : r < pit.in1 ? smooth((r - pit.in0) / (pit.in1 - pit.in0)) : r > pit.out0 ? 1 - smooth((r - pit.out0) / (pit.out1 - pit.out0)) : 1) * -pit.lane; // 트랙 중앙에서 피트레인 중앙까지
+  pit.outer = (r) => Math.max(R.w[((Math.round(r / ds) % N) + N) % N], pit.mid(r) + 4.3 + 5 * smooth((r + 232) / 12) * (1 - smooth((r - 124) / 12)));
+  pit.open = (r) => (r > pit.in0 && r < pit.wall0) || (r > pit.wall1 && r < pit.out1);
+
   T.project = (px, pz, hint, out = {}) => {
     let b = -1, bd = 1e18;
     if (hint >= 0) for (let j = -14; j <= 14; j++) { const i = (hint + j + N) % N, d = (px - x[i]) ** 2 + (pz - z[i]) ** 2; if (d < bd) { bd = d; b = i; } }
@@ -136,6 +143,7 @@ export function buildTrack(def = TRACKS[0]) {
   };
   T.surface = (p, d) => { // 0 도로 1 연석 2 잔디 3 자갈 4 아스팔트 런오프
     const ad = Math.abs(d), S = d > 0 ? L : R; if (ad <= HW + .15) return 0;
+    if (d < 0) { const r = T.rel(p.s); if (r > pit.in0 && r < pit.out1 && (pit.open(r) || ad > 12)) return ad > pit.mid(r) - 4 ? 0 : 4; }
     if (ad < HW + 1.4 && S.kerb[p.i] > .4) return 1; const t = S.type[p.i];
     if (t && ad > HW + 2.6) return t === 1 ? 3 : 4; return t === 2 ? 4 : 2;
   };

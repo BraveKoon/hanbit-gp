@@ -1,4 +1,5 @@
 import { clamp, HW } from './track.js';
+import { TYRES, wetGrip, wearGrip, isRain } from './tyres.js';
 // 2020년대 F1 머신 제원에 맞춘 차량 동역학 (ISO 좌표: x 전방, y 왼쪽, 요 왼쪽 +)
 export const P = {
   m: 800, Iz: 1050, L: 3.6, a: 1.96, b: 1.64, h: .27, rho: 1.2, ClA: 4.7, CdA: 1.36, aeroF: .445,
@@ -11,11 +12,29 @@ export class Car {
   constructor(T, assists = {}) {
     this.T = T; this.as = { tc: 1, abs: 1, stab: 1, ...assists } /* 0 꺼짐 ~ 1 완전 개입 */;
     Object.assign(this, { x: 0, z: 0, y: 0, psi: 0, vx: 0, vy: 0, r: 0, steer: 0, gear: 1, rpm: P.rpmIdle, thr: 0, brk: 0, ax: 0, ay: 0, shift: 0, ers: P.ersMax, ersOn: false, drs: false, wear: 0, dmg: 0, tow: 0, dirty: 0, wet: 0, temp: 80, slipF: 0, slipR: 0, spin: 0, lock: 0, surf: [0, 0, 0, 0], hit: 0, scrape: 0, rev: false, p: {}, skill: 1, tyreGrip: 1 });
+    // 타이어(종류, 바퀴별 마모, 수명 랩)와 파손: 앞날개 좌우, 뒷날개, 바닥, 서스펜션, 펑크. off는 떨어져 나간 부품 비트(0,1 앞날개 2 뒷날개 3~6 바퀴)
+    Object.assign(this, { ty: 1, tw: [0, 0, 0, 0], life: 8, fw: [0, 0], rw: 0, fl: 0, su: [0, 0, 0, 0], flat: [0, 0, 0, 0], off: 0, dead: false, lane: 0, jack: 0 });
   }
-  place(s, d) { const o = this.T.pos(s, d); Object.assign(this, { x: o.x, z: o.z, y: o.y, psi: o.psi, vx: 0, vy: 0, r: 0, steer: 0, gear: 1, rpm: P.rpmIdle, rev: false }); this.T.project(this.x, this.z, -1, this.p); }
+  place(s, d) { const o = this.T.pos(s, d); Object.assign(this, { x: o.x, z: o.z, y: o.y, psi: o.psi, vx: 0, vy: 0, r: 0, steer: 0, gear: 1, rpm: P.rpmIdle, rev: false, lane: d < -12.6 ? 1 : 0 }); this.T.project(this.x, this.z, -1, this.p); }
   get v() { return Math.hypot(this.vx, this.vy); }
-  aymax(v = this.vx) { return P.mu * this.grip() * (P.g + .5 * P.rho * P.ClA * (1 - this.dirty) * v * v / P.m); }
-  grip() { return (1 - .30 * this.wet) * (1 - .10 * this.wear) * this.tyreGrip * (1 - .12 * Math.max(0, (70 - this.temp) / 70)); }
+  aymax(v = this.vx) { return P.mu * this.grip() * (P.g + .5 * P.rho * P.ClA * this.aeroK() * (1 - this.dirty) * v * v / P.m); }
+  aeroK() { return Math.min(1 - .32 * (this.fw[0] + this.fw[1]), 1 - .55 * this.rw) * (1 - .20 * this.fl); }
+  // 마모를 뺀 접지력: 타이어 종류, 노면 물기, 온도
+  base() { const t = TYRES[this.ty]; return t.mu * wetGrip(this.ty, this.wet) * this.tyreGrip * (1 - .22 * Math.max(0, (t.warm - this.temp) / t.warm)) * (1 - .0018 * Math.max(0, this.temp - 124)); }
+  grip() { const f = this.flat; return this.base() * wearGrip(this.wear) * (1 - .3 * Math.max(f[0] + f[1], f[2] + f[3]) / (f[0] + f[1] > 1 || f[2] + f[3] > 1 ? 2 : 1)); }
+  // 속도 계획용: 날개를 잃으면 고속에서 더 줄어든다
+  pace() { return this.grip() * (.35 + .65 * this.aeroK()); }
+  fit(ty) { this.ty = ty; this.tw.fill(0); this.flat.fill(0); this.wear = 0; this.temp = 72; }
+  tally() { const m = Math.max; this.dmg = clamp(.22 * (this.fw[0] + this.fw[1]) + .35 * this.rw + .25 * this.fl + .45 * m(...this.su) + .3 * m(...this.flat), 0, 1); }
+  // 충격 im(m/s)이 차 기준 (f 앞, l 왼쪽) 방향에서 들어왔을 때의 파손. lon은 닿은 곳의 앞뒤 위치
+  hurt(im, f, l, lon = f) {
+    if (this.dead || this.noDmg) return; const e = (im - 2.2) * (this.dmgK ?? 1); if (e <= 0) return; const F = clamp((f - .12) / .45, 0, 1), B = clamp((-f - .3) / .4, 0, 1), S = Math.abs(l), sd = l > 0 ? 0 : 1, both = 1 - S;
+    if (F > 0 && lon > 0) { this.fw[sd] = clamp(this.fw[sd] + e * .125 * F, 0, 1); this.fw[1 - sd] = clamp(this.fw[1 - sd] + e * .125 * F * (.25 + .75 * both), 0, 1); this.su[sd] += Math.max(0, e - 8) * .06 * F; this.su[1 - sd] += Math.max(0, e - 11) * .05 * F * both; }
+    if (B > 0) { this.rw = clamp(this.rw + e * .075 * B, 0, 1); this.su[2 + sd] += Math.max(0, e - 9) * .06 * B; }
+    const w = (lon < 0 ? 2 : 0) + sd; if (S > .5) { this.su[w] += Math.max(0, e - 4.2) * .062 * S; this.fl = clamp(this.fl + Math.max(0, e - 2) * .035 * S, 0, 1); if (e > 5 && Math.random() < .3) this.flat[w] = 1; }
+    for (let i = 0; i < 2; i++) if (this.fw[i] > .5) { this.fw[i] = 1; this.off |= 1 << i; } if (this.rw > .75) { this.rw = 1; this.off |= 4; }
+    for (let i = 0; i < 4; i++) if (this.su[i] >= 1) { this.su[i] = 1; this.off |= 8 << i; this.dead = true; } if (e > 22) this.dead = true; this.tally();
+  }
   // inp: thr, brk 0..1, steer -1..1 (왼쪽 +), raw: 조향각 직접 지정
   step(dt, inp) {
     const T = this.T, p = this.p, vx = this.vx, avx = Math.abs(vx), v2 = vx * vx + this.vy * this.vy;
@@ -30,13 +49,14 @@ export class Car {
       (w < 2) ? gf += SURF[s] * wetK / 2 : gr += SURF[s] * wetK / 2; dragS += SDRAG[s] / 4;
     }
     // 공력
-    const q = .5 * P.rho * v2, dirty = 1 - this.dirty, dm = 1 - .25 * this.dmg;
-    const Fd = q * P.ClA * (this.drs ? .86 : 1) * dirty * dm, drag = q * P.CdA * (this.drs ? .80 : 1) * (1 - this.tow) * (1 + .15 * this.dmg);
+    const q = .5 * P.rho * v2, dirty = 1 - this.dirty, dm = 1 - .20 * this.fl, fwK = 1 - .32 * (this.fw[0] + this.fw[1]), rwK = 1 - .55 * this.rw, su = this.su, fl4 = this.flat, tw = this.tw;
+    const Fd = q * P.ClA * (this.drs ? .86 : 1) * dirty * dm, drag = q * P.CdA * (this.drs ? .80 : 1) * (1 - this.tow) * (1 + .10 * this.fl - .10 * this.rw);
     const vk = T.at(T.grade, p), dt2 = 6, ia = (p.i + dt2) % T.N, ib = (p.i - dt2 + T.N) % T.N;
     const kv = (T.grade[ia] - T.grade[ib]) / (2 * dt2 * T.ds); // 수직 곡률 -> 압축/뜸
     const W = Math.max(.3 * P.m * P.g, P.m * (P.g + kv * v2)), lt = P.m * this.axf * P.h / P.L || 0;
-    const Ff = Math.max(400, W * P.b / P.L + Fd * P.aeroF - lt), Fr = Math.max(400, W * P.a / P.L + Fd * (1 - P.aeroF) + lt);
-    const G = P.mu * this.grip(), Df = G * gf * Ff * (1 - .035 * (Ff / 9000 - .5)), Dr = G * P.muR * gr * Fr * (1 - .035 * (Fr / 11000 - .5));
+    const Ff = Math.max(400, W * P.b / P.L + Fd * P.aeroF * fwK - lt), Fr = Math.max(400, W * P.a / P.L + Fd * (1 - P.aeroF) * rwK + lt);
+    const G0 = P.mu * this.base() * (this.dead ? .6 : 1); gf *= wearGrip((tw[0] + tw[1]) / 2) * (1 - .3 * (fl4[0] + fl4[1])) * (1 - .22 * (su[0] + su[1])); gr *= wearGrip((tw[2] + tw[3]) / 2) * (1 - .3 * (fl4[2] + fl4[3])) * (1 - .22 * (su[2] + su[3])); dragS += .018 * (fl4[0] + fl4[1] + fl4[2] + fl4[3]) + (this.off >> 3 ? .12 : 0);
+    const G = G0, Df = G * gf * Ff * (1 - .035 * (Ff / 9000 - .5)), Dr = G * P.muR * gr * Fr * (1 - .035 * (Fr / 11000 - .5));
     // 조향
     let tgt;
     if (inp.raw !== undefined) tgt = clamp(inp.raw, -.33, .33);
@@ -44,6 +64,7 @@ export class Car {
       const lim = clamp(P.L * this.aymax(avx) * .97 / Math.max(v2, 30) + .062, 0, .32); tgt = inp.steer * lim;
       if (this.as.stab && vx > 8) { const beta = Math.atan2(this.vy - P.b * this.r, vx); const ex = Math.sign(beta) * Math.max(0, Math.abs(beta) - .055); tgt = clamp(tgt + ex * 1.15 * this.as.stab, -.33, .33); }
     }
+    tgt += (su[0] - su[1]) * .022 + (fl4[0] - fl4[1]) * .008; // 휜 서스펜션과 펑크는 그쪽으로 쏠린다
     const rate = inp.raw !== undefined ? 3.2 : 2.6 - clamp(avx / 90, 0, 1) * 1.2; this.steer += clamp(tgt - this.steer, -rate * dt, rate * dt);
     const del = this.steer, lx = Math.max(avx, 4), dir = vx < -.5 ? -1 : 1;
     const af = del * dir - Math.atan2(this.vy + P.a * this.r, lx), ar = -Math.atan2(this.vy - P.b * this.r, lx);
@@ -51,7 +72,7 @@ export class Car {
     const lowf = clamp(v2 / 9, 0, 1), wb = 1 - .2 * this.wet;
     let Fyf = Df * Math.sin(P.C * Math.atan(P.B * wb * af)), Fyr = Dr * Math.sin(P.C * Math.atan(P.B * 1.08 * wb * ar));
     // 변속기 / 엔진
-    let thr = clamp(inp.thr, 0, 1), brk = clamp(inp.brk, 0, 1);
+    let thr = this.dead ? 0 : clamp(inp.thr, 0, 1), brk = clamp(inp.brk, 0, 1);
     if (!this.rev && vx < 1 && brk > .5 && thr < .1 && inp.canReverse) this.rev = true; if (this.rev && (thr > .1 || vx > 1.5)) this.rev = false;
     if (this.rev) { thr = brk * .4; brk = 0; }
     this.thr = thr; this.brk = brk; const gv = P.gears, top = gv[this.gear - 1];
@@ -89,18 +110,22 @@ export class Car {
     this.x += (-s * this.vx - c * this.vy) * dt; this.z += (-c * this.vx + s * this.vy) * dt;
     // 타이어 온도 / 마모
     const work = (Math.abs(af) + Math.abs(ar)) * avx + (lock + spin) * 8;
-    this.temp += ((62 + work * 9 + avx * .35 - 25 * this.wet) - this.temp) * dt * .06; this.wear = clamp(this.wear + work * dt * 7e-5 * (this.wearK ?? 1), 0, 1);
+    this.temp += ((62 + work * 9 + avx * .35 - 25 * this.wet) - this.temp) * dt * .06; 
+    const t = TYRES[this.ty], base = avx * dt / T.len * .88 / this.life * (this.wearK ?? 1) * (.5 + .5 * Math.min(4, work / 2.6)) * (t.rain ? 1 + 2.4 * Math.max(0, 1 - this.wet / .22) : 1 - .35 * this.wet), ly = clamp(ay / 45, -1, 1) * .45, bk = brk * .3;
+    if (base > 0) { tw[0] += base * (1 - ly + bk + lock * 4); tw[1] += base * (1 + ly + bk + lock * 4); tw[2] += base * (1 - ly + thr * .1 + spin * 4); tw[3] += base * (1 + ly + thr * .1 + spin * 4); for (let i = 0; i < 4; i++) if (tw[i] >= 1) { tw[i] = 1; if (!fl4[i] && avx > 30 && Math.random() < dt * .12) { fl4[i] = 1; this.tally(); } } this.wear = (tw[0] + tw[1] + tw[2] + tw[3]) / 4; }
     this.walls(dt);
   }
   walls() {
     const T = this.T, p = this.p; T.project(this.x, this.z, p.i, p); this.scrape *= .9;
-    const S = p.d > 0 ? T.L : T.R, lim = T.at(S.w, p) - 1.15, over = Math.abs(p.d) - lim; if (over <= 0) return;
-    const sg = Math.sign(p.d), nx = -p.tz * sg, nz = p.tx * sg; // 안쪽 법선
+    const S = p.d > 0 ? T.L : T.R, Pt = T.pit, r = T.rel(p.s); let lim = T.at(S.w, p) - 1.15, sg = Math.sign(p.d);
+    if (r > Pt.in0 && r < Pt.out1) { if (r < Pt.wall0 || r > Pt.wall1) { this.lane = p.d < -12.6 ? 1 : 0; if (p.d < 0) lim = Pt.outer(r) - 1.15; } else if (this.lane) { if (-p.d < Pt.inner) { sg = 1; lim = -Pt.inner; } else { sg = -1; lim = Pt.outer(r) - 1.15; } } } else this.lane = 0; // 피트월 안쪽과 바깥쪽
+    const over = p.d * sg - lim; if (over <= 0) return;
+    const nx = -p.tz * sg, nz = p.tx * sg; // 안쪽 법선
     this.x += nx * over; this.z += nz * over; const w = this.worldV(), vn = w.x * nx + w.z * nz;
     if (vn < 0) {
       const im = -vn; let tx = w.x - vn * nx, tz = w.z - vn * nz; const fr = clamp(1 - .012 * im - .004, .5, 1); tx *= fr; tz *= fr;
       this.setWorldV(tx + nx * im * .22, tz + nz * im * .22); const dir = Math.atan2(-p.tx, -p.tz); let e = dir - this.psi; e = Math.atan2(Math.sin(e), Math.cos(e)); if (Math.abs(e) < 1.4) this.r += e * Math.min(im, 10) * .22;
-      if (im > 3) { this.hit = Math.max(this.hit, im); this.dmg = clamp(this.dmg + (im - 3) * .022 * (this.dmgK ?? 1), 0, 1); } this.scrape = 1;
+      if (im > 2.2) { this.hit = Math.max(this.hit, im); const s = Math.sin(this.psi), c = Math.cos(this.psi), f = nx * s + nz * c, l = nx * c - nz * s; this.hurt(im, f, l, this.vx >= 0 ? 1 : -1); } this.scrape = 1;
     }
     p.d = sg * lim;
   }
@@ -110,6 +135,8 @@ export class Car {
 
 // 차량 간 충돌: 앞/중/뒤 3개의 원
 const OFF = [1.75, 0, -1.7], RAD = .98;
+export const last = { im: 0, a: 0, b: 0, da: false, db: false }; // 마지막 충돌: 세기, 각 차의 닿은 곳(앞+), 새로 부서졌는지
+const broken = (c) => c.off * 64 + (c.dead ? 32 : 0) + c.flat[0] + c.flat[1] + c.flat[2] + c.flat[3];
 export function collide(A, B) {
   const dx = B.x - A.x, dz = B.z - A.z; if (dx * dx + dz * dz > 34) return 0; let best = 0, bx, bz, ra, rb;
   const as = Math.sin(A.psi), ac = Math.cos(A.psi), bs = Math.sin(B.psi), bc = Math.cos(B.psi);
@@ -119,8 +146,13 @@ export function collide(A, B) {
   const va = A.worldV(), vb = B.worldV(), vn = (vb.x - va.x) * bx + (vb.z - va.z) * bz; if (vn >= 0) return 0;
   const im = -vn * .62; A.setWorldV(va.x - bx * im, va.z - bz * im); B.setWorldV(vb.x + bx * im, vb.z + bz * im);
   const la = -ac * bx + as * bz, lb = -bc * bx + bs * bz; A.r = clamp(A.r - la * im * ra * .10, -3, 3); B.r = clamp(B.r + lb * im * rb * .10, -3, 3);
-  if (-vn > 2.5) { for (const c of [A, B]) { c.hit = Math.max(c.hit, -vn); c.dmg = clamp(c.dmg + (-vn - 2.5) * .02 * (c.dmgK ?? 1), 0, 1); } }
-  return -vn;
+  if (-vn > 2.5) { A.hit = Math.max(A.hit, -vn); B.hit = Math.max(B.hit, -vn); const h = -vn * .8, qa = broken(A), qb = broken(B); A.hurt(h, -(as * bx + ac * bz), -(ac * bx - as * bz), ra); B.hurt(h, bs * bx + bc * bz, bc * bx - bs * bz, rb); last.da = broken(A) !== qa; last.db = broken(B) !== qb; }
+  last.im = -vn; last.a = ra; last.b = rb; return -vn;
+}
+
+// 접지력별 속도 계획 묶음: at(s, 접지력)
+export function speedSet(T) {
+  const g0 = .34, st = .06, L = Array.from({ length: 13 }, (_, i) => speedProfile(T, 0, g0 + st * i)); return { lap: speedProfile(T).lap, lapAt(g) { const f = clamp((g - g0) / st, 0, 11.999), i = f | 0; return L[i].lap + (L[i + 1].lap - L[i].lap) * (f - i); }, at(s, g = 1) { const f = clamp((g - g0) / st, 0, 11.999), i = f | 0, a = L[i].at(s); return a + (L[i + 1].at(s) - a) * (f - i); } };
 }
 
 export function speedProfile(T, wet = 0, scale = 1) {
