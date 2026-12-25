@@ -43,7 +43,7 @@ async function run(force) {
   } catch { mark('off'); later(30000); }
 }
 const later = (t) => { clearTimeout(timer); timer = setTimeout(() => sync(), t); };
-const flush = () => { if (!acct.cur?.token || !dirty()) return; const c = acct.cur, p = pack(); rev = c.base.rev, gt = times(); if (JSON.stringify(p).length > 55000) p.ghosts = {}; const slim = !Object.keys(p.ghosts).length; p.pid = note(p.core); call('push', { id: c.id, token: c.token, rev, ...p }, true).then((r) => { if (r.rev && !r.error && acct.cur === c && c.base.rev === rev) { setBase(r.rev, p.core, slim ? c.base.gt : gt); writeAcct(); if (dirty()) later(2000); else mark('ok'); } }).catch(() => { }); }; // 창이 닫힐 때. 못 보낸 것은 다음에 열 때 보낸다
+const flush = () => { if (!acct.cur?.token || !dirty()) return; const c = acct.cur, p = pack(), rev = c.base.rev, gt = times(); if (JSON.stringify(p).length > 55000) p.ghosts = {}; const slim = !Object.keys(p.ghosts).length; p.pid = note(p.core); call('push', { id: c.id, token: c.token, rev, ...p }, true).then((r) => { if (r.rev && !r.error && acct.cur === c && c.base.rev === rev) { setBase(r.rev, p.core, slim ? c.base.gt : gt); writeAcct(); if (dirty()) later(2000); else mark('ok'); } }).catch(() => { }); }; // 창이 닫힐 때. 못 보낸 것은 다음에 열 때 보낸다
 
 function enter(id, token, keep) { acct.cur = { id, token, keep, base: { rev: 0, core: '', gt: {} } }; }
 export const hasGuest = () => guest.some();
