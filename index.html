@@ -4,28 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b0e12">
-<meta name="description" content="브라우저에서 바로 달리는 3D 포뮬러 레이싱. 한빛 인터내셔널 서킷 5.35km, 20대 그리드.">
+<meta name="description" content="브라우저에서 바로 달리는 3D 포뮬러 레이싱. 스토리, 온라인 매치, 서킷 네 곳.">
 <title>한빛 GP</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0e12'/%3E%3Cpath d='M5 21 L14 8 H28 L19 21Z' fill='%23ff3b3f'/%3E%3C/svg%3E">
-  <script type="module" crossorigin src="./assets/index-Bsvpqvui.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BPtGaxSX.css">
+  <script type="module" crossorigin src="./assets/index-CEiRk_l3.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BTQ9Dpmd.css">
 </head>
 <body>
 <canvas id="gl"></canvas>
 <div id="load"><b>한빛 GP</b><div class="bar"><i></i></div><span>서킷을 준비하고 있어요</span></div>
 
 <main id="menu" hidden>
-  <header>
-    <h1>한빛 GP</h1>
-    <p>한빛 인터내셔널 서킷<span id="cinfo"></span></p>
-  </header>
-  <section id="opts" aria-label="경기 설정"></section>
-  <section id="teamsel" aria-label="팀 선택">
-    <button id="tprev" aria-label="이전 팀">‹</button>
-    <div><h2 id="tname"></h2><p id="tdrv"></p><div id="chips"></div></div>
-    <button id="tnext" aria-label="다음 팀">›</button>
-  </section>
-  <div id="go"><button id="start">그리드로 이동</button><button id="help" class="ghost">조작법</button></div>
+  <div id="top"></div>
+  <div id="scr"></div>
 </main>
 
 <div id="hud" hidden>
@@ -36,10 +27,13 @@
   <canvas id="map" width="360" height="240"></canvas>
   <canvas id="dash" width="640" height="340"></canvas>
   <div id="lights" hidden><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="radio" hidden></div>
   <button id="pbtn" aria-label="일시정지">Ⅱ</button>
 </div>
 <div id="touch" hidden><div id="tsteer"><i></i></div><button id="tdrs">DRS</button><button id="ters">ERS</button><button id="tbrk">브레이크</button><button id="tthr">가속</button></div>
 
+<div id="scene" hidden></div>
 <div id="panel" class="sheet" hidden></div>
+<div id="toast" role="status"></div>
 </body>
 </html>
