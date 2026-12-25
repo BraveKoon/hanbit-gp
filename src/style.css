@@ -118,3 +118,12 @@ body.touch #map{top:112px;left:12px}#msg,#delta,#flag,#lights,body.touch #radio{
 @media(max-height:500px){.s-lobby{grid-template-columns:minmax(0,35%) minmax(0,1fr)!important}.rules .act{background:#0b0e12;padding:6px 0 0}.teams.opt{grid-template-columns:44px 1fr}}
 @media(max-height:500px),(max-width:500px){.opt>span{word-break:keep-all}}
 @media(max-width:500px) and (min-height:501px){.sh p{font-size:13px;margin-top:3px}.back{margin-bottom:6px}#scr{gap:12px}.tracks li button{grid-template-columns:52px 1fr;padding:7px 10px}.map{height:36px}.tracks b{font-size:15.5px}.tracks small{font-size:12px}.map.big,.map.big+.blurb{display:none}.opt{grid-template-columns:72px 1fr;padding:6px 0}.opt>span{font-size:13px}.opt button{padding:8px 9px;font-size:13px}.opt div{gap:2px}.opt small{display:none}.opts .act{position:sticky;bottom:0;background:#0b0e12;padding:10px 0 calc(12px + var(--b))}.opts .act .cta{width:100%;font-size:16px;padding:13px}.cast{height:22vh}}
+
+/* ---------- 학교 모드 버튼: 태블릿을 양손으로 잡았을 때 오른손 엄지가 닿는 가장자리 가운데 ---------- */
+#school{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:10;width:calc(72px + var(--r));height:116px;padding-right:var(--r);border-radius:14px 0 0 14px;background:rgba(242,244,246,.88);color:#0b0e12;font-size:15px;font-weight:800;letter-spacing:-.02em;touch-action:none}#school:active{background:#fff}
+body.school #scr{padding-right:calc(92px + var(--r))}body.school .talk{width:min(940px,calc(100vw - 172px))}
+@media(max-height:500px),(max-width:500px){#school{width:calc(54px + var(--r));height:84px;font-size:12.5px}body.school #scr{padding-right:calc(66px + var(--r))}body.school .talk{width:calc(100vw - 124px)}}
+/* 가로 휴대폰은 경기 중 오른쪽이 꽉 차서 왼쪽 순위표와 조향 패드 사이로 옮긴다 */
+@media(max-height:500px) and (orientation:landscape){#hud:not([hidden])~#school{right:auto;left:0;top:auto;bottom:calc(98px + var(--b));transform:none;width:calc(54px + var(--l));padding:0 0 0 var(--l);border-radius:0 14px 14px 0}}
+
+.credit{margin:18px 0 0;font-size:13px;line-height:1.6;opacity:.72}.credit a{color:inherit}

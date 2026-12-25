@@ -58,9 +58,15 @@
 | `src/net.js`, `src/link.js` | 온라인 매치와 서버 통로 |
 | `server/` | 온라인 게임 서버 |
 | `src/main.js`, `src/hud.js`, `src/input.js` | 게임 진행, 화면 표시, 입력 |
-| `public/models/*.glb` | sculta로 만든 머신과 바퀴 모델 |
+| `public/models/*.glb` | 머신과 바퀴 모델. `node tools/car.mjs <원본 glb>`로 만들어요 |
+| `tools/car.mjs`, `tools/car-ao.mjs` | 원본 모델을 게임용으로 바꾸는 변환기 |
+| `tools/car-base.glb` | 변환기가 드라이버와 거울을 가져오는 sculta 모델 |
 | `tools/*.mjs` | 화면 없이 물리와 AI를 검증하는 스크립트 (`npm run sim`) |
 
 `TRACK=haemu npm run sim`처럼 서킷을 고를 수 있고, `node tools/story.mjs`는 스토리 목표의 난이도를, `node tools/gp.mjs haemu 5 mixed`는 피트와 규칙을 넣은 전체 레이스를 점검합니다.
 
 팀, 드라이버, 스폰서, 서킷, 등장인물은 모두 가상입니다.
+
+## 모델 출처
+
+머신은 [F1 2022 {FREE!!}](https://sketchfab.com/3d-models/f1-2022-free-013c9e89d2244e37924031dfe4ccf4c3)(제작: [3dblender_1](https://sketchfab.com/3dblender_1), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))를 바탕으로 만들었어요. 표면을 펴고 면을 줄였고, 앞날개, 디퓨저, 바닥 날개, 조종석 안쪽, 타이어, 도색은 새로 만들었어요.

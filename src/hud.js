@@ -14,7 +14,7 @@ export class Hud {
   sector(i, c) { $('#secs').children[i].className = c; }
   newLap() { this.clr = 1; }
   update(dt, g) {
-    const { me, order, set, T } = g, c = me.car; this.draw(c, me, g); this.tt += dt; const lap = Math.max(1, Math.min(me.lap + 1, set.mode === 'tt' ? 999 : set.laps)); const tm = $('#time'); tm.textContent = fmt(me.lap < 0 ? (set.mode === 'tt' ? 0 : g.raceT) : me.lapT); tm.classList.toggle('inv', set.mode === 'tt' && !!me.inval);
+    const { me, order, set, T } = g, c = me.car; this.dd = (this.dd || 0) + dt; if (this.dd > .03) { this.dd = 0; this.draw(c, me, g); } this.tt += dt; const lap = Math.max(1, Math.min(me.lap + 1, set.mode === 'tt' ? 999 : set.laps)); const tm = $('#time'); tm.textContent = fmt(me.lap < 0 ? (set.mode === 'tt' ? 0 : g.raceT) : me.lapT); tm.classList.toggle('inv', set.mode === 'tt' && !!me.inval);
     if (this.clr && me.lapT > 4 && me.lap >= 0) { this.clr = 0; [...$('#secs').children].forEach((x) => { x.className = ''; }); }
     // 내 최고 랩 대비 차이
     if (me.lap >= 0) { const k = Math.floor(c.p.s / 20); if (me.lap !== this.dl) { if (this.dl >= 0 && me.lastLap && me.lastLap === me.best) this.ref = this.rec; this.rec = []; this.dl = me.lap; } this.rec[k] = me.lapT; const r = this.ref?.[k]; const D = $('#delta'); if (r !== undefined && this.tt > .1) { const d = me.lapT - r; this.dtxt = (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2); this.dcol = d < 0 ? '#2be07f' : '#ff6b5e'; D.hidden = false; D.textContent = this.dtxt; D.style.color = this.dcol; } }
