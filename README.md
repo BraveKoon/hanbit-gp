@@ -11,8 +11,8 @@
 
 ## 온라인 연결 방식
 
-브라우저끼리 WebRTC로 직접 연결합니다. 방을 찾을 때만 PeerJS의 공개 중계 서버(0.peerjs.com)를 씁니다.
-같은 방 사람의 기기에는 서로의 IP 주소가 전달되고, 일부 회사·학교·통신사 네트워크에서는 연결이 막힐 수 있습니다.
+모두가 게임 서버(`server/`, Cloudflare Workers + Durable Objects)에 웹소켓으로 접속합니다. 서버는 방장과 참가자 사이의 메시지를 전달만 하고 경기 내용은 저장하지 않습니다. 방장의 연결이 잠깐 끊기면 방을 45초 동안 유지합니다.
+로컬 서버는 `npm --prefix server run dev`, 배포는 `npm --prefix server run deploy`로 하고, 서버 주소는 `.env.production`의 `VITE_SERVER`에 적습니다.
 방장의 브라우저가 AI와 출발을 맡으므로 방장이 나가면 경기가 끝납니다.
 
 ## 실행
@@ -38,7 +38,8 @@
 | `src/ui.js` | 홈과 각 모드 화면, 대화 장면 |
 | `src/story.js`, `src/cast.js` | 스토리 대본, 등장인물 그림 |
 | `src/quests.js`, `src/profile.js` | 퀘스트, 레벨, 저장 |
-| `src/net.js` | 온라인 매치 |
+| `src/net.js`, `src/link.js` | 온라인 매치와 서버 통로 |
+| `server/` | 온라인 게임 서버 |
 | `src/main.js`, `src/hud.js`, `src/input.js` | 게임 진행, 화면 표시, 입력 |
 | `public/models/*.glb` | sculta로 만든 머신과 바퀴 모델 |
 | `tools/*.mjs` | 화면 없이 물리와 AI를 검증하는 스크립트 (`npm run sim`) |

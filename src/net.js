@@ -1,9 +1,10 @@
-// 온라인 매치: 방장을 중심으로 브라우저끼리 직접 연결(WebRTC). 연결을 맺을 때만 PeerJS 공개 중계 서버를 쓴다.
-// 각자 자기 머신을 계산하고, 방장은 AI까지 계산해 모두의 상태를 20Hz로 나눠준다.
+// 온라인 매치: 모두가 게임 서버(server/)에 붙고, 서버는 방장과 참가자 사이의 메시지를 전달한다.
+// 각자 자기 머신을 계산하고, 방장은 AI까지 계산해 모두의 상태를 15Hz로 나눠준다.
 import { HW, clamp } from './track.js';
 import { TRACKS } from './tracks.js';
 import { TEAMS } from './teams.js';
-const APP = 'hanbit-gp-v2-', VER = 2, MAX = 8, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+import { HostLink, joinLink } from './link.js';
+const VER = 3, MAX = 8, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const STRIDE = 16, FIELDS = [0, 8, 14, 20];
 const rid = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ABC[b % ABC.length]).join('');
 // 상대가 보낸 값은 믿지 않고 형식을 맞춘다
@@ -17,16 +18,10 @@ const cleanGrid = (g) => (Array.isArray(g) ? g.slice(0, 20) : []).map((e) => ({ 
 
 export class Net {
   constructor(me) { this.me = { name: nick(me.name), team: int(me.team, 0, 9) }; this.players = []; this.conns = new Map(); this.rules = cleanRules(); this.seq = 0; this.stage = 'idle'; this.lag = 0; }
-  async open(id) {
-    const { Peer } = await import('peerjs'); return new Promise((ok, no) => {
-      const p = new Peer(id, { debug: 0 }), to = setTimeout(() => { p.destroy(); no(new Error('timeout')); }, 12000);
-      p.on('open', () => { clearTimeout(to); this.peer = p; ok(p); }); p.on('error', (e) => { if (!this.peer) { clearTimeout(to); p.destroy(); no(e); } else this.onPeerErr?.(e); }); p.on('disconnected', () => { if (!p.destroyed && this.stage !== 'closed') setTimeout(() => { try { p.reconnect(); } catch { /* 이미 닫힘 */ } }, 1500); });
-    });
-  }
   // ----- 방장 -----
   async create(code = rid(5), pub = false) {
-    await this.open(APP + code); this.host = true; this.code = code; this.pub = pub; this.pid = 'H' + rid(4); this.players = [{ ...this.me, pid: this.pid, host: true, ping: 0 }]; this.stage = 'lobby';
-    this.peer.on('connection', (c) => this.accept(c)); this.beat = setInterval(() => this.pulse(), 1000); return this;
+    this.link = new HostLink(code, (c) => this.accept(c), () => this.lost()); await this.link.open(); this.host = true; this.code = code; this.pub = pub; this.pid = 'H' + rid(4); this.players = [{ ...this.me, pid: this.pid, host: true, ping: 0 }]; this.stage = 'lobby';
+    this.beat = setInterval(() => this.pulse(), 1000); return this;
   }
   accept(c) {
     let pid = null; c.on('data', (d) => {
@@ -40,8 +35,9 @@ export class Net {
     });
     c.on('close', () => { if (pid) this.drop(pid); });
   }
-  drop(pid) { const q = this.conns.get(pid); if (!q) return; this.conns.delete(pid); try { q.c.close(); } catch { /* 이미 닫힘 */ } const p = this.players.find((x) => x.pid === pid); this.players = this.players.filter((x) => x.pid !== pid); this.all({ k: 'left', pid, name: p?.name }); this.onLeft?.(pid, p?.name || ''); this.room(); this.tryGo(); }
-  pulse() { const n = performance.now(); for (const [pid, q] of this.conns) { if (n - q.seen > 12000) { this.drop(pid); continue; } q.c.send(JSON.stringify({ k: 'ping', t: n })); } if (this.stage !== 'lobby') return; this.auto = this.pub && this.players.length > 1 ? (this.auto ?? 31) - 1 : undefined; if (this.auto === 0) { this.auto = undefined; this.start(); } else this.room(); } // 공개 방은 두 명부터 30초 뒤 자동 출발
+  drop(pid) { const q = this.conns.get(pid); if (!q || this.stage === 'closed') return; this.conns.delete(pid); try { q.c.close(); } catch { /* 이미 닫힘 */ } const p = this.players.find((x) => x.pid === pid); this.players = this.players.filter((x) => x.pid !== pid); this.all({ k: 'left', pid, name: p?.name }); this.onLeft?.(pid, p?.name || ''); this.room(); this.tryGo(); }
+  pulse() { const n = performance.now(); if (n - (this.beatAt || n) > 3000) for (const q of this.conns.values()) q.seen = n; this.beatAt = n; // 화면이 꺼졌다 돌아온 사이의 침묵은 세지 않는다
+    for (const [pid, q] of this.conns) { if (n - q.seen > 12000) { this.drop(pid); continue; } q.c.send(JSON.stringify({ k: 'ping', t: n })); } if (this.stage !== 'lobby') return; this.auto = this.pub && this.players.length > 1 ? (this.auto ?? 31) - 1 : undefined; if (this.auto === 0) { this.auto = undefined; this.start(); } else this.room(); } // 공개 방은 두 명부터 30초 뒤 자동 출발
   all(m) { const s = JSON.stringify(m); for (const q of this.conns.values()) if (q.c.open) q.c.send(s); }
   room() { this.all({ k: 'room', players: this.players, rules: this.rules, stage: this.stage, auto: this.auto }); this.onRoom?.(); }
   setRules(r) { this.rules = cleanRules({ ...this.rules, ...r }); this.room(); }
@@ -55,17 +51,17 @@ export class Net {
   fromClient(pid, buf) { const q = this.conns.get(pid), a = floats(buf); if (!q || !a || !this.grid) return; q.seen = performance.now(); const i = this.grid.findIndex((g) => g.pid === pid); if (a.length < 2 + STRIDE || a[2] !== i || !(a[1] > (q.ts ?? -1) || a[1] < 1)) return; q.ts = a[1]; this.onState?.(a.slice(0, 2 + STRIDE), q.lag); }
   relayFin(i, t, b, p, l) { this.all({ k: 'fin', i, t, b, p, l }); this.onFin?.(i, t, b, p, l); }
   // ----- 참가자 -----
-  async join(code) {
-    this.code = code; await this.open(); return new Promise((ok, no) => {
-      const c = this.up = this.peer.connect(APP + code, { serialization: 'raw', reliable: true }), to = setTimeout(() => fail('timeout'), 15000), fail = (w) => { clearTimeout(to); this.close(); no(new Error(w)); }; this.onPeerErr = (e) => { if (this.stage === 'idle') fail(e.type === 'peer-unavailable' ? 'none' : e.type || 'net'); };
-      c.on('open', () => c.send(JSON.stringify({ k: 'hi', v: VER, ...this.me }))); c.on('close', () => this.lost()); this.seen = performance.now();
+  async join(code, onStep = () => { }) {
+    this.code = code; const c = this.up = await joinLink(code, onStep && (() => onStep('away')), () => this.stage === 'closed'); return new Promise((ok, no) => {
+      const to = setTimeout(() => fail('server'), 12000), fail = (w) => { clearTimeout(to); this.close(); no(new Error(w)); }; c.on('close', () => { if (this.stage === 'idle') fail('none'); else this.lost(); }); this.seen = performance.now();
       c.on('data', (d) => {
         this.seen = performance.now(); if (d instanceof ArrayBuffer) { const a = floats(d); if (a && (a[1] > (this.ts ?? -1) || a[1] < 1)) { this.ts = a[1]; this.onState?.(a, this.lag); } return; } const m = parse(d); if (!m) return;
-        if (m.k === 'no') fail(m.why); else if (m.k === 'ok') { clearTimeout(to); this.pid = String(m.pid); this.pub = !!m.pub; this.stage = 'lobby'; this.beat = setInterval(() => { if (performance.now() - this.seen > 14000) this.lost(); }, 1000); ok(this); }
+        if (m.k === 'no') fail(m.why); else if (m.k === 'ok') { clearTimeout(to); this.pid = String(m.pid); this.pub = !!m.pub; this.stage = 'lobby'; this.beat = setInterval(() => { if (this.far !== 'lobby' && performance.now() - this.seen > 20000) this.lost(); }, 1000); ok(this); }
         else if (m.k === 'ping') c.send(JSON.stringify({ k: 'pong', t: m.t })); else if (m.k === 'room') { this.players = (Array.isArray(m.players) ? m.players : []).slice(0, MAX).map(cleanPlayer); this.rules = cleanRules(m.rules); this.auto = Number.isInteger(m.auto) ? clamp(m.auto, 0, 60) : undefined; this.far = m.stage; this.onRoom?.(); }
         else if (m.k === 'load') { this.seq = m.seq; this.rules = cleanRules(m.rules); this.grid = cleanGrid(m.grid); this.ts = -1; this.goAt = 0; if (this.grid.some((g) => g.pid === this.pid)) this.onLoad?.(this.cfg()); }
         else if (m.k === 'go') { this.hold = num(m.hold, .2, 3); this.lag = num(m.lag, 0, .4); this.goAt = performance.now(); this.onGo?.(this.lag); } else if (m.k === 'fin') this.onFin?.(int(m.i, 0, 19), num(m.t, 0, 1e5), num(m.b, 0, 1e4), int(m.p, 0, 600, 0), int(m.l, 0, 99)); else if (m.k === 'left') this.onLeft?.(String(m.pid), nick(m.name));
       });
+      c.send(JSON.stringify({ k: 'hi', v: VER, ...this.me }));
     });
   }
   lost() { if (this.stage === 'closed' || this.stage === 'idle') return; this.close(); this.onLost?.(); }
@@ -73,16 +69,16 @@ export class Net {
   setTeam(t) { this.me.team = t; if (this.host) { this.players[0].team = t; this.room(); } else if (this.up?.open) this.up.send(JSON.stringify({ k: 'team', team: t })); }
   ready() { if (this.host) { this.selfReady = true; this.tryGo(); } else this.up?.send(JSON.stringify({ k: 'ready', seq: this.seq })); }
   back() { if (this.host && this.stage !== 'lobby') { this.stage = 'lobby'; this.room(); } }
-  state(a) { if (!this.host) { if (this.up?.open) this.up.send(a.buffer.slice(0)); return; } for (const q of this.conns.values()) if (q.c.open && (q.c.dataChannel?.bufferedAmount || 0) < 60000) q.c.send(a.buffer.slice(0)); }
+  state(a) { if (!this.host) this.up?.send(a.buffer); else if (this.conns.size) this.link.cast(a.buffer); }
   fin(e) { const b = e.best || 0; if (this.host) this.all({ k: 'fin', i: e.id, t: e.fin, b, p: e.pen, l: e.lap }); else if (e.me) this.up?.send(JSON.stringify({ k: 'fin', t: e.fin, b, p: e.pen, l: e.lap })); }
-  close() { this.stage = 'closed'; clearInterval(this.beat); clearTimeout(this.goT); try { this.peer?.destroy(); } catch { /* 이미 닫힘 */ } }
+  close() { this.stage = 'closed'; clearInterval(this.beat); clearTimeout(this.goT); this.link?.close(); this.up?.close(); }
 }
 const parse = (d) => { if (typeof d !== 'string' || d.length > 20000) return null; try { const m = JSON.parse(d); return m && typeof m === 'object' ? m : null; } catch { return null; } };
 const floats = (b) => { if (b.byteLength % 4 || b.byteLength > 4 * (2 + 20 * STRIDE)) return null; const a = new Float32Array(b); for (const v of a) if (!Number.isFinite(v)) return null; return a[0] === 1 ? a : null; };
 
 // 아무나 들어오는 공개 방: 정해진 이름 몇 개를 차례로 두드려 보고, 비어 있으면 그 이름으로 방을 연다
-export async function quickMatch(me, onStep) {
-  for (let i = 1; i <= 6; i++) { onStep?.(i); const n = new Net(me); try { return await n.join('PUB' + i); } catch (e) { if (e.message === 'none') { const h = new Net(me); try { return await h.create('PUB' + i, true); } catch { h.close(); } } else if (!['full', 'busy', 'ver', 'timeout'].includes(e.message)) throw e; } }
+export async function quickMatch(me) {
+  for (let i = 1; i <= 6; i++) { const n = new Net(me); try { return await n.join('PUB' + i, null); } catch (e) { if (e.message === 'none') { const h = new Net(me); try { return await h.create('PUB' + i, true); } catch (x) { h.close(); if (x.message !== 'taken') throw x; } } else if (!['full', 'busy', 'ver', 'taken', 'away'].includes(e.message)) throw e; } }
   throw new Error('full');
 }
 
