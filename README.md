@@ -27,6 +27,9 @@
 ## 온라인 연결 방식
 
 모두가 게임 서버(`server/`, Cloudflare Workers + Durable Objects)에 웹소켓으로 접속합니다. 서버는 방장과 참가자 사이의 메시지를 전달만 하고 경기 내용은 저장하지 않습니다. 방장의 연결이 잠깐 끊기면 방을 45초 동안 유지합니다.
+
+**계정**은 선택이에요. 로그인하면 레벨, 크레딧, 퀘스트, 스토리, 랩 기록과 고스트가 서버에 저장되고 다른 기기에서 이어집니다. 두 기기에서 따로 달린 기록은 합쳐집니다. 그래픽, 소리, 학교 모드 설정은 기기마다 따로 둡니다. 이메일은 받지 않고, 비밀번호를 잊으면 가입할 때 받은 복구 코드로 되찾습니다. 비밀번호는 브라우저에서 PBKDF2로 바꾼 값만 서버로 가고, 서버는 그 값을 한 번 더 바꿔 저장합니다. 서버를 켠 뒤 `node tools/account.mjs`로 점검합니다.
+
 로컬 서버는 `npm --prefix server run dev`, 배포는 `npm --prefix server run deploy`로 하고, 서버 주소는 `.env.production`의 `VITE_SERVER`에 적습니다.
 방장의 브라우저가 AI와 출발을 맡으므로 방장이 나가면 경기가 끝납니다.
 
@@ -58,7 +61,8 @@
 | `src/story.js`, `src/cast.js` | 스토리 대본, 등장인물 그림 |
 | `src/quests.js`, `src/profile.js` | 퀘스트, 레벨, 저장 |
 | `src/net.js`, `src/link.js` | 온라인 매치와 서버 통로 |
-| `server/` | 온라인 게임 서버 |
+| `src/account.js`, `src/merge.js` | 계정 로그인, 기록을 서버와 맞추고 합치기 |
+| `server/` | 온라인 게임 서버와 계정 저장소 |
 | `src/main.js`, `src/hud.js`, `src/input.js` | 게임 진행, 화면 표시, 입력 |
 | `public/models/*.glb` | 머신과 바퀴 모델. `node tools/car.mjs <원본 glb>`로 만들어요 |
 | `tools/car.mjs`, `tools/car-ao.mjs` | 원본 모델을 게임용으로 바꾸는 변환기 |

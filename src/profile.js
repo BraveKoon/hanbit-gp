@@ -1,20 +1,31 @@
 // 플레이어 저장 데이터: 설정, 기록, 레벨, 크레딧, 퀘스트, 스토리 진행
 import { DAILY, FEATS, STEP } from './quests.js';
-const KEY = 'hanbit-gp-1', KEY2 = 'hanbit-gp-2', LS = globalThis.localStorage;
-const read = (k) => { try { return JSON.parse(LS?.getItem(k) || 'null'); } catch { return null; } };
-const old = read(KEY) || {}, p = read(KEY2) || {};
+const KEY = 'hanbit-gp-1', KEY2 = 'hanbit-gp-2', AK = 'hanbit-gp-acct', LS = globalThis.localStorage, SS = globalThis.sessionStorage;
+const read = (k, box = LS) => { try { return JSON.parse(box?.getItem(k) || 'null'); } catch { return null; } };
+const OWN = ['gfx', 'vol', 'school']; // 기기마다 다른 설정이라 계정에 올리지 않는다
 // 첫 버전의 기록은 한빛 서킷 기록으로 옮긴다
-const mig = () => { const o = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => ['hanbit:' + k, v])); return { best: o(old.best), bs: o(old.bs), ghost: old.ghost?.d ? { ['hanbit:' + old.ghost.cond]: { ...old.ghost, at: 0 } } : {} }; };
-export const profile = {
+const mig = (old) => { const o = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => ['hanbit:' + k, v])); return { best: o(old.best), bs: o(old.bs), ghost: old.ghost?.d ? { ['hanbit:' + old.ghost.cond]: { ...old.ghost, at: 0 } } : {} }; };
+const make = (p = {}, old = {}) => ({
   name: '', xp: 0, credits: 0, livery: 'team', owned: ['team'], story: { done: 0, trust: 0, seen: [] }, stats: {}, feats: {}, daily: null, ...p,
-  set: { track: 'hanbit', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || mig(),
-};
-delete profile.set.mode;
-export function saveProfile() {
-  try { LS?.setItem(KEY2, JSON.stringify(profile)); } catch { // 저장 공간이 부족하면 가장 오래된 고스트부터 버린다
-    const g = Object.entries(profile.rec.ghost || {}).sort((a, b) => (a[1].at || 0) - (b[1].at || 0))[0]; if (g) { delete profile.rec.ghost[g[0]]; saveProfile(); }
-  }
-}
+  set: { track: 'hanbit', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || mig(old),
+});
+// 로그인한 상태는 한 덩어리(AK)로 저장한다: 아이디, 접속 열쇠, 마지막으로 서버와 맞춘 상태(base), 기록(p)
+const box = [SS, LS].find((b) => read(AK, b)?.p), saved = box && read(AK, box);
+export const hooks = { save: null }, acct = { key: AK, cur: saved ? { id: saved.id, token: saved.token, keep: box === LS, base: saved.base } : null, drop() { acct.cur = null; for (const b of [SS, LS]) try { b?.removeItem(AK); } catch { /* 저장소 없음 */ } } };
+const local = () => make(read(KEY2) || {}, read(KEY) || {});
+export const profile = saved ? make(saved.p) : local(); delete profile.set.mode;
+const store = (put) => { try { put(); return true; } catch { // 저장 공간이 부족하면 가장 오래된 고스트부터 버린다
+  const g = Object.entries(profile.rec.ghost || {}).sort((a, b) => (a[1].at || 0) - (b[1].at || 0))[0]; if (!g) return false; delete profile.rec.ghost[g[0]]; return store(put); } };
+export function writeAcct() { const c = acct.cur, b = c.keep ? LS : SS; if (!store(() => b.setItem(AK, JSON.stringify({ id: c.id, token: c.token, base: c.base, p: profile })))) return false; try { (c.keep ? SS : LS)?.removeItem(AK); } catch { /* 저장소 없음 */ } return true; }
+export function saveProfile() { if (acct.cur) writeAcct(); else store(() => LS?.setItem(KEY2, JSON.stringify(profile))); hooks.save?.(); }
+const sorted = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v); // 순서가 달라서 바뀐 것처럼 보이지 않게
+// 계정에 올리는 내용. 고스트는 커서 따로 올린다
+export const core = () => { const { set, rec, ...p } = profile; return JSON.stringify({ ...p, set: Object.fromEntries(Object.entries(set).filter(([k]) => !OWN.includes(k))), rec: { best: rec.best || {}, bs: rec.bs || {} } }, sorted); };
+export const tidy = (d) => { const o = d && typeof d === 'object' ? d : {}; for (const k of ['xp', 'credits']) o[k] = Math.max(0, +o[k] || 0); o.name = String(o.name || '').replace(/[<>&"'`]/g, '').slice(0, 12); return o; };
+// 다른 기록으로 갈아 끼운다. 다른 파일이 profile과 profile.set을 쥐고 있으므로 알맹이만 바꾼다
+export function load(p) { const own = Object.fromEntries(OWN.map((k) => [k, profile.set[k]])), n = make(p), set = profile.set; for (const k in profile) if (k !== 'set') delete profile[k]; for (const k in set) delete set[k]; Object.assign(set, n.set, own); Object.assign(profile, { ...n, set }); }
+export const guest = { some: () => { const p = acct.cur ? local() : profile; return p.xp > 0 || p.story.done > 0 || Object.values(p.rec.best || {}).some(Boolean); }, back: () => load(local()) };
+export const forget = () => { for (const k of [KEY, KEY2]) LS?.removeItem(k); };
 export const recKey = (track, cond) => track + ':' + cond;
 
 // 레벨 n -> n+1 에 필요한 경험치

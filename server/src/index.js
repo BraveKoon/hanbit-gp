@@ -1,7 +1,9 @@
 // 한빛 GP 온라인 서버 (Cloudflare Workers + Durable Objects). 방 하나가 Durable Object 하나다.
-// 서버는 방장과 참가자 사이에서 메시지를 전달만 하고, 경기 내용은 저장하지 않는다.
+// 서버는 방장과 참가자 사이에서 메시지를 전달만 하고, 경기 내용은 저장하지 않는다. 계정은 account.js에 있다.
 // 방장에게 가는/방장이 보내는 프레임: [참가자 번호][종류][내용]. 참가자는 머리글 없이 그대로 주고받는다.
 import { DurableObject } from 'cloudflare:workers';
+import { account } from './account.js';
+export { Account, Gate } from './account.js';
 const TEXT = 0, BIN = 1, OPEN = 2, CLOSE = 3, SYNC = 4, ALL = 255;
 const GRACE = 45000, SEATS = 10, RATE = 60; // 방장 재접속 대기(ms), 방장 외 접속 수, 접속마다 초당 메시지 수
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -9,9 +11,10 @@ const frame = (cid, kind, body = new Uint8Array(0)) => { const o = new Uint8Arra
 
 export default {
   async fetch(req, env) {
-    const u = new URL(req.url), m = u.pathname.match(/^\/r\/([A-Z0-9]{4,6})$/); if (!m) return new Response('hanbit-gp', { status: u.pathname === '/' ? 200 : 404 });
+    const allow = (from) => env.ORIGINS.split(',').includes(from) || (env.DEV && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from)), u = new URL(req.url), a = u.pathname.match(/^\/a\/([a-z]{3,10})$/); if (a) return account(req, env, a[1], allow);
+    const m = u.pathname.match(/^\/r\/([A-Z0-9]{4,6})$/); if (!m) return new Response('hanbit-gp', { status: u.pathname === '/' ? 200 : 404 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('websocket only', { status: 426 });
-    const from = req.headers.get('Origin') || ''; if (!env.ORIGINS.split(',').includes(from) && !(env.DEV && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from))) return new Response('forbidden', { status: 403 });
+    if (!allow(req.headers.get('Origin') || '')) return new Response('forbidden', { status: 403 });
     return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(req);
   },
 };

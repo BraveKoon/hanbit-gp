@@ -5,11 +5,12 @@ import { TEAMS } from './teams.js';
 import { fmt } from './hud.js';
 import { TYRES } from './tyres.js';
 import { isGP } from './race.js';
-import { profile, saveProfile, recKey, level, daily, feats, claim, claimable, LIVERIES, liveryState, buyLivery, addXp } from './profile.js';
+import { profile, saveProfile, recKey, level, daily, feats, claim, claimable, LIVERIES, liveryState, buyLivery, addXp, acct } from './profile.js';
 import { STORY, lines } from './story.js';
 import { CAST, portrait } from './cast.js';
 import { Net, quickMatch, FIELDS } from './net.js';
 import { syncSchool } from './school.js';
+import * as AC from './account.js';
 const $ = (q) => document.querySelector(q), S = () => $('#scr'), set = profile.set;
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const COND = { day: '맑음', sunset: '노을', night: '밤', rain: '비', mixed: '변덕' }, LV = { easy: '입문', normal: '보통', pro: '프로' };
@@ -26,7 +27,7 @@ const PAGES = {
   home() {
     const n = claimable(), d = profile.story.done, next = STORY[d], b = best(set.track);
     const nav = [['story', '스토리', next ? `${d + 1}장 · ${next.t}` : '완결. 다시 볼 수 있어요'], ['race', '레이스', `${trackDef(set.track).name}, ${LV[set.level]}`], ['online', '온라인 매치', '방 코드로 최대 8명'], ['tt', '타임 트라이얼', b ? `최고 기록 ${fmt(b)}` : '고스트와 달리는 기록 도전'], ['quest', '퀘스트', n ? `받을 보상 ${n}개` : '오늘의 퀘스트 3개'], ['garage', '차고', `${TEAMS[set.team].ko}`]];
-    return `<section class="home"><h1>한빛 GP</h1><nav aria-label="메인 메뉴">${nav.map(([k, t, s], i) => `<button data-go="${k}"${i ? '' : ' data-first'}><b>${t}</b><span${k === 'quest' && n ? ' class="hot"' : ''}>${s}</span></button>`).join('')}</nav><div class="foot"><button data-go="settings">설정</button><button data-act="help">조작법</button></div></section>
+    return `<section class="home"><h1>한빛 GP</h1><nav aria-label="메인 메뉴">${nav.map(([k, t, s], i) => `<button data-go="${k}"${i ? '' : ' data-first'}><b>${t}</b><span${k === 'quest' && n ? ' class="hot"' : ''}>${s}</span></button>`).join('')}</nav><div class="foot"><button data-go="settings">설정</button><button data-act="help">조작법</button><button data-go="account">${acct.cur ? '계정' : '로그인'}</button></div></section>
 <aside class="today"><h3>오늘의 퀘스트</h3><ul>${daily().map(qrow).join('')}</ul></aside>`;
   },
   race: () => setup(false), tt: () => setup(true),
@@ -41,6 +42,7 @@ const PAGES = {
 <section id="teamsel" aria-label="팀 선택"><button data-team="-1" aria-label="이전 팀">‹</button><div><h2>${t.name}</h2><p>${esc(profile.name || t.d[0][0])} · ${t.d[0][2]}번</p><div id="chips">${TEAMS.map((q, i) => `<button data-ti="${i}" aria-label="${q.ko}" aria-pressed="${i === set.team}" style="background:linear-gradient(90deg,${q.c1} 60%,${q.c3} 60%)"></button>`).join('')}</div></div><button data-team="1" aria-label="다음 팀">›</button></section>`;
   },
   settings: () => `${head('설정')}<section class="opts"><label class="opt"><span>닉네임</span><input id="nick" maxlength="12" placeholder="드라이버 이름" value="${esc(profile.name)}" autocomplete="off" spellcheck="false"><small>경기 순위표와 온라인 상대에게 보여요.</small></label>${seg('gfx', '그래픽', [['auto', '자동'], ['low', '낮음'], ['medium', '중간'], ['high', '높음']], set.gfx, '자동은 프레임을 보면서 해상도를 조절해요.')}${seg('vol', '소리', [[0, '끔'], [.35, '작게'], [.8, '보통'], [1.2, '크게']], set.vol)}${seg('school', '학교 모드', [['off', '끔'], ['class', '클래스룸으로 이동'], ['close', '탭 닫기']], set.school, '화면 오른쪽 가운데에 큰 버튼이 생겨요. 누르면 게임이 바로 사라져요. 브라우저가 탭 닫기를 막으면 구글 클래스룸으로 가요.')}<p class="credit">머신 원본 모델: <a href="https://sketchfab.com/3d-models/96214ad5624f42a0861f77008f8d29e7" target="_blank" rel="noopener">2026 McLaren MCL40</a>, Tyler_Dave (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). 모양과 도색을 고쳐서 썼어요.</p></section>`,
+  account: () => (acct.cur && AC.status.s !== 'auth' ? mine() : gate()),
   online: () => `${head('온라인 매치', '친구나 다른 드라이버와 함께 달려요. 남는 자리는 AI가 채워요')}<section class="opts net"><label class="opt"><span>닉네임</span><input id="nick" maxlength="12" placeholder="드라이버 이름" value="${esc(profile.name)}" autocomplete="off" spellcheck="false"></label><div class="ways"><div><h3>빠른 매치</h3><p>열려 있는 공개 방에 들어가요. 없으면 새로 열어요.</p><button class="cta" data-act="quick" data-first>빠른 매치</button></div><div><h3>친구와 하기</h3><p>방을 만들고 코드를 알려 주거나, 받은 코드를 넣어요.</p><div class="codein"><button class="ghost" data-act="host">방 만들기</button><form data-form="join"><input id="code" maxlength="5" placeholder="코드 5자리" aria-label="방 코드" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="ghost">참가</button></form></div></div></div><p id="nmsg" role="status"></p><small class="note">닉네임과 경기 상태는 게임 서버를 거쳐 같은 방 사람에게 전달되고, 서버에 저장되지 않아요.</small></section>`,
   lobby() {
     if (!net) return PAGES.online(); const r = net.rules, h = net.host, ro = (k, label, o, v) => (h ? seg(k, label, o, v) : `<div class="opt"><span>${label}</span><div><b>${o.find(([a]) => a === v)?.[1] ?? ''}</b></div></div>`);
@@ -53,11 +55,44 @@ function setup(tt) {
   return `${head(tt ? '타임 트라이얼' : '레이스', tt ? '혼자 달리며 최고 기록의 고스트를 쫓아요' : '19대의 AI와 순위를 겨뤄요')}<section class="tracks"><ul>${TRACKS.map((x) => { const q = outline(x), r = best(x.id); return `<li><button data-track="${x.id}" aria-pressed="${x.id === t.id}">${map(x.id)}<span><b>${x.name}</b><small>${(q.len / 1000).toFixed(2)} km · 코너 ${q.turns}개${r ? ` · ${fmt(r)}` : ''}</small></span></button></li>`; }).join('')}</ul></section>
 <section class="opts">${map(t.id, 'big')}<p class="blurb"><b>${t.place}</b> ${t.blurb}</p>${tt ? '' : seg('laps', '랩 수', [[3, '3'], [5, '5'], [10, '10'], [15, '15'], [20, '20']], set.laps, isGP(set.laps) ? '그랑프리: 마른 노면에서는 타이어 두 종류를 꼭 써야 해요. 우승 25점.' : '스프린트: 피트스톱 없이도 완주할 수 있어요. 우승 8점.') + seg('quali', '예선', [[0, '건너뛰기'], [1, '한 랩']], set.quali)}${seg('cond', '날씨', Object.entries(COND).filter(([k]) => !tt || k !== 'mixed'), set.cond, set.cond === 'mixed' ? '경기 중에 비가 오거나 그쳐요. 인터와 웨트로 갈아탈 때를 골라야 해요.' : '')}${seg('tyre', tt ? '타이어' : '출발 타이어', TY, set.tyre)}${seg('level', '난이도', Object.entries(LV), set.level, api.LEVEL_TEXT[set.level])}${tt ? `<p class="blurb">${COND[set.cond]} 최고 기록 <b class="num">${b ? fmt(b) : '아직 없어요'}</b></p>` : ''}<div class="act"><button class="cta" data-act="${tt ? 'gott' : 'gorace'}" data-first>${tt ? '기록 도전' : '그리드로 이동'}</button></div></section>`; void s;
 }
-function top() { const l = level(); $('#top').innerHTML = `<b>${esc(profile.name || '드라이버')}</b><span>레벨 ${l.n}</span><i><em style="width:${l.xp / l.need * 100}%"></em></i><span class="cr">${profile.credits.toLocaleString()} 크레딧</span>`; }
+function top() { const l = level(); $('#top').innerHTML = `${acct.cur && AC.status.s !== 'auth' ? '' : `<button data-go="account">${acct.cur ? '다시 로그인' : '로그인'}</button>`}<b>${esc(profile.name || '드라이버')}</b><span>레벨 ${l.n}</span><i><em style="width:${l.xp / l.need * 100}%"></em></i><span class="cr">${profile.credits.toLocaleString()} 크레딧</span>`; }
+// ---------- 계정 ----------
+const F = { mode: 'in', id: '', keep: true, busy: false, sub: '' }, SYNC = { none: '', wait: '저장하고 있어요', ok: '계정에 저장했어요', off: '연결을 기다리고 있어요. 이 기기에는 저장했어요', auth: '' };
+const fld = (n, label, type, auto, note = '', more = '') => `<label class="opt"><span>${label}</span><input name="${n}" type="${type}" autocomplete="${auto}" autocapitalize="none" spellcheck="false" required ${more}>${note ? `<small>${note}</small>` : ''}</label>`;
+const idf = (note) => fld('id', '아이디', 'text', 'username', note, `maxlength="16" value="${esc(acct.cur?.id || F.id)}"${acct.cur ? ' readonly' : ''}`), PW = 'maxlength="64"', keepf = () => `<label class="chk"><input name="keep" type="checkbox"${F.keep ? ' checked' : ''}><span>이 기기에서 로그인 유지<small>같이 쓰는 기기라면 꺼 주세요. 창을 닫으면 로그아웃돼요.</small></span></label>`;
+const send = (t, c = '') => `<p id="amsg" role="alert"></p><button class="cta ${c}">${t}</button>`;
+function gate() { // 로그인, 회원가입, 비밀번호 찾기
+  if (acct.cur && F.mode === 'up') F.mode = 'in'; const m = F.mode, T = { in: '로그인', up: '회원가입', reset: '비밀번호 찾기' };
+  const body = { in: () => `${idf()}${fld('pw', '비밀번호', 'password', 'current-password', '', PW)}${keepf()}${send('로그인')}`,
+    up: () => `${idf('영어 소문자, 숫자, _로 4~16자. 실명이나 학교 이름은 넣지 마세요.')}${fld('pw', '비밀번호', 'password', 'new-password', '8자 이상. 다른 곳에서 쓰는 비밀번호는 쓰지 마세요.', PW)}${fld('pw2', '한 번 더', 'password', 'new-password', '', PW)}${keepf()}${send('계정 만들기')}`,
+    reset: () => `${idf()}${fld('code', '복구 코드', 'text', 'off', '가입할 때 받은 16자리 코드예요.', 'maxlength="24"')}${fld('pw', '새 비밀번호', 'password', 'new-password', '8자 이상', PW)}${fld('pw2', '한 번 더', 'password', 'new-password', '', PW)}${keepf()}${send('비밀번호 바꾸기')}` }[m]();
+  const why = acct.cur ? `${esc(acct.cur.id)} 계정에서 로그아웃됐어요. 다시 로그인하면 이 기기의 기록도 이어서 저장돼요` : '어느 기기에서든 레벨, 크레딧, 기록을 이어서 할 수 있어요';
+  return `${head(T[m], why)}<section class="opts acc"><div class="tabs" role="group">${[['in', '로그인'], ...(acct.cur ? [] : [['up', '회원가입']])].map(([k, t]) => `<button type="button" data-am="${k}" aria-pressed="${m === k}">${t}</button>`).join('')}</div><form data-form="acc" novalidate>${body}</form><div class="foot">${m === 'in' ? '<button data-am="reset">비밀번호를 잊었어요</button>' : ''}${acct.cur ? '<button data-act="aout">이 기기에서 로그아웃</button>' : ''}</div>${m === 'up' ? `<p class="note">${AC.hasGuest() ? '지금까지 이 기기에서 쌓은 레벨과 기록이 새 계정으로 옮겨져요. ' : ''}서버에는 아이디, 되돌릴 수 없게 바꾼 비밀번호, 게임 기록만 저장돼요. 계정은 언제든 지울 수 있어요.</p>` : ''}</section>`;
+}
+function mine() {
+  const sub = { pw: ['비밀번호 바꾸기', () => fld('pw', '지금 비밀번호', 'password', 'current-password', '', PW) + fld('next', '새 비밀번호', 'password', 'new-password', '8자 이상. 다른 기기에서는 로그아웃돼요.', PW) + fld('pw2', '한 번 더', 'password', 'new-password', '', PW)], code: ['복구 코드 새로 받기', () => fld('pw', '비밀번호', 'password', 'current-password', '새 코드를 받으면 예전 코드는 쓸 수 없어요.', PW)], del: ['계정 지우기', () => fld('pw', '비밀번호', 'password', 'current-password', '레벨, 크레딧, 기록이 서버에서 모두 지워지고 되돌릴 수 없어요.', PW)] }, S0 = sub[F.sub];
+  return `${head('계정', '다른 기기에서 같은 아이디로 로그인하면 이어서 할 수 있어요')}<section class="opts acc"><div class="opt"><span>아이디</span><div><b>${esc(acct.cur.id)}</b></div></div><div class="opt"><span>기록</span><div><b role="status">${SYNC[AC.status.s]}</b></div></div><div class="tabs">${Object.entries(sub).map(([k, [t]]) => `<button data-as="${k}" aria-pressed="${F.sub === k}">${t}</button>`).join('')}</div>${S0 ? `<form data-form="acc" novalidate><input type="text" name="user" autocomplete="username" value="${esc(acct.cur.id)}" hidden>${S0[1]()}${send(S0[0], F.sub)}</form>` : ''}<div class="act"><button class="ghost" data-act="aout">로그아웃</button></div></section>`;
+}
+const EW = { wrong: () => (acct.cur && AC.status.s !== 'auth' ? '비밀번호가 맞지 않아요.' : '아이디나 비밀번호가 맞지 않아요.'), taken: () => '이미 있는 아이디예요. 다른 아이디를 골라 주세요.', code: () => '아이디나 복구 코드가 맞지 않아요.', slow: (w) => `너무 여러 번 시도했어요. ${w > 90 ? Math.ceil(w / 60) + '분' : (w || 30) + '초'} 뒤에 다시 해 주세요.`, off: () => '계정 서버를 준비하고 있어요.', server: () => '서버에 닿지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.', auth: () => '로그인이 풀렸어요. 다시 로그인해 주세요.', big: () => '기록이 너무 커서 저장하지 못했어요.' };
+const showCode = (code, next) => { const t = code.match(/.{4}/g).join('-'); api.sheet(`<h2>복구 코드를 적어 두세요</h2><p>비밀번호를 잊으면 이 코드로만 되찾을 수 있어요. 지금 한 번만 보여 드려요.</p><p class="rcode">${t}</p>`, [['적어 뒀어요', next], ['복사하기', async () => { try { await navigator.clipboard.writeText(t); ui.toast('복구 코드를 복사했어요'); } catch { ui.toast('복사하지 못했어요. 직접 적어 주세요'); } showCode(code, next); }]]); };
+const join = () => new Promise((r) => api.sheet('<h2>이 기기의 기록도 합칠까요?</h2><p>로그인하기 전에 이 기기에서 쌓은 레벨, 크레딧, 기록이 있어요. 합치면 이 계정에 더해져요. 다른 사람이 하던 기록이라면 합치지 마세요.</p>', [['합치기', () => r(true)], ['계정 기록만 쓰기', () => r(false)]]));
+async function accSubmit(f) {
+  if (F.busy) return; const v = (n) => f.elements[n]?.value || '', msg = (t, n) => { const m = $('#amsg'); if (m) m.textContent = t; if (n) f.elements[n]?.focus(); }, on = acct.cur && AC.status.s !== 'auth', id = v('id').trim().toLowerCase(), pw = v('pw'), nw = on ? v('next') : pw, fresh = on ? F.sub === 'pw' : F.mode !== 'in';
+  if (!on) { F.id = id; F.keep = f.elements.keep.checked; if (!AC.ID.test(id)) return msg('아이디는 영어 소문자, 숫자, _로 4~16자예요.', 'id'); } if (!pw) return msg('비밀번호를 넣어 주세요.', 'pw'); if (F.mode === 'reset' && !on && v('code').replace(/[^a-z0-9]/gi, '').length !== 16) return msg('복구 코드 16자리를 넣어 주세요.', 'code');
+  if (fresh) { const n = on ? 'next' : 'pw', who = on ? acct.cur.id : id; if (nw.length < 8) return msg('비밀번호는 8자 이상이어야 해요.', n); if (/^(.)\1+$/.test(nw) || nw.toLowerCase().includes(who) || /^(0?1234567|password|qwerty|asdf|11112222)/i.test(nw)) return msg('너무 쉬운 비밀번호예요. 다른 것으로 정해 주세요.', n); if (nw !== v('pw2')) return msg('두 비밀번호가 서로 달라요.', 'pw2'); }
+  const b = f.querySelector('.cta'), t = b.textContent; F.busy = true; b.disabled = true; b.textContent = '잠시만요'; msg(''); const home = () => { F.mode = 'in'; F.sub = ''; F.id = ''; ui.show('home'); };
+  try {
+    if (!on) { if (F.mode === 'up') { const c = await AC.signup(id, pw, F.keep); showCode(c, home); } else if (F.mode === 'in') { await AC.login(id, pw, F.keep, join); home(); ui.toast(`${id} 계정으로 로그인했어요`); } else { const c = await AC.reset(id, v('code'), pw, F.keep, join); showCode(c, home); } }
+    else if (F.sub === 'pw') { await AC.password(pw, nw); F.sub = ''; ui.show('account'); ui.toast('비밀번호를 바꿨어요'); } else if (F.sub === 'code') { const c = await AC.newCode(pw); F.sub = ''; ui.show('account'); showCode(c, () => { }); } else if (F.sub === 'del') { await AC.remove(pw); home(); ui.toast('계정을 지웠어요'); }
+  } catch (e) { if (!EW[e.message]) console.error(e); msg((EW[e.message] || (() => '문제가 생겼어요. 다시 시도해 주세요.'))(e.wait)); b.disabled = false; b.textContent = t; }
+  F.busy = false;
+}
+async function accOut() { if (await AC.logout()) { F.sub = ''; ui.show('home'); ui.toast('로그아웃했어요'); return; } api.sheet('<h2>아직 저장하지 못한 기록이 있어요</h2><p>지금 로그아웃하면 마지막으로 저장한 뒤의 기록이 사라져요.</p>', [['로그아웃 안 하기', () => { }], ['그래도 로그아웃', async () => { await AC.logout(true); ui.show('home'); }]]); }
 function draw() { const f = document.activeElement, key = f?.dataset && Object.entries(f.dataset)[0], par = f?.parentNode?.parentNode?.dataset?.k, ul = [...S().querySelectorAll('section,ul')].map((x) => x.scrollTop); S().className = 's-' + cur; S().innerHTML = PAGES[cur](); top(); [...S().querySelectorAll('section,ul')].forEach((x, i) => { x.scrollTop = ul[i] || 0; }); if (key) { const n = [...S().querySelectorAll(`[data-${key[0]}]`)].find((x) => x.dataset[key[0]] === key[1] && (!par || x.parentNode?.parentNode?.dataset?.k === par)); n?.focus({ preventScroll: true }); } }
 
 export const ui = {
-  esc,
+  esc, at: () => cur,
+  refresh() { if ($('#menu').hidden) return; if (F.busy || document.activeElement?.tagName === 'INPUT') top(); else draw(); },
   show(p) { if (p === 'lobby' && !net) p = 'online'; if (p === 'lobby') net.back(); cur = p; $('#menu').hidden = false; $('#scr').innerHTML = ''; $('#menu').scrollTop = 0; draw(); S().querySelector('[data-first]')?.focus({ preventScroll: true }); },
   toast(t) { const d = document.createElement('div'); d.textContent = t; $('#toast').append(d); while ($('#toast').childElementCount > 3) $('#toast').firstChild.remove(); setTimeout(() => d.remove(), 4200); },
   radioLine(s, k) { if (k === 'trust' && trust() < 3) return null; const m = s.radio?.[k]; return m && { name: CAST[m[0]].name, text: m[2], art: portrait(m[0], m[1]).replace('viewBox="0 0 400 520"', 'viewBox="72 62 256 262"') }; },
@@ -100,7 +135,7 @@ export function initUi(a) {
   api = a; const m = $('#menu');
   m.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return; const d = b.dataset, k = b.parentNode?.parentNode?.dataset?.k;
-    if (d.go) { ui.show(d.go); return; } if (d.tab) { tab = d.tab; draw(); return; } if (d.chap) { chap = +d.chap; draw(); return; }
+    if (d.go) { if (d.go === 'account') { F.sub = ''; F.mode = 'in'; } ui.show(d.go); return; } if (d.am) { F.id = $('.acc input[name=id]')?.value || ''; F.mode = d.am; draw(); return; } if (d.as) { F.sub = F.sub === d.as ? '' : d.as; draw(); $('.acc form input:not([hidden])')?.focus(); return; } if (d.tab) { tab = d.tab; draw(); return; } if (d.chap) { chap = +d.chap; draw(); return; }
     if (d.claim) { const r = claim(d.claim); if (r) { ui.toast(`+${r.q.xp} XP, +${r.q.cr} 크레딧`); if (r.lv) ui.toast(`레벨 ${r.lv} 달성`); } draw(); return; }
     if (d.track) { set.track = d.track; saveProfile(); draw(); return; }
     if (d.team || d.ti) { api.pick(d.ti ? +d.ti : (set.team + +d.team + 10) % 10); draw(); return; }
@@ -109,12 +144,12 @@ export function initUi(a) {
     if (k && d.v !== undefined) { if (k.startsWith('n-')) { const q = k.slice(2); net.setRules({ [q]: ['laps', 'field'].includes(q) ? +d.v : d.v }); draw(); return; } set[k] = ['laps', 'vol', 'quali'].includes(k) || (k === 'tyre' && d.v !== 'auto') ? +d.v : d.v; saveProfile(); if (k === 'cond') api.setCond(set.cond); if (k === 'gfx') api.gfx(); if (k === 'school') syncSchool(); if (k === 'vol') { api.snd.vol = set.vol; if (api.snd.master) api.snd.master.gain.value = set.vol; } if (k === 'level' && net) net.level = set.level; draw(); return; }
     const A = { help: () => api.sheet(`<h2>조작법</h2>${api.KEYS}`, [['닫기', () => { }]]), gorace: () => { const c = { mode: 'race', track: set.track, laps: set.laps, level: set.level, cond: set.cond, team: set.team, field: set.field }; api.begin(set.quali ? { ...c, mode: 'tt', laps: 999, quali: c } : c); }, gott: () => api.begin({ mode: 'tt', track: set.track, laps: 999, level: set.level, cond: set.cond, team: set.team }),
       chapter: () => { const c = STORY[chap], r = { ...c.race }; if (c.race.boost?.BEL && trust() >= 3) r.boost = { BEL: .986 }; api.loadTrack(c.race.track, c.race.cond).then(() => scene(c, 'pre', () => api.begin({ mode: 'race', level: set.level, team: 0, ...r, start: r.start - 1, aiK: ui.storyRetry(c), story: c, goal: c.goal }))); },
-      quick: () => connect('quick'), host: () => connect('host'), leave: () => { api.leaveNet(); net?.close(); net = null; ui.show('online'); }, nstart: () => { net.level = set.level; net.start(); },
+      aout: accOut, quick: () => connect('quick'), host: () => connect('host'), leave: () => { api.leaveNet(); net?.close(); net = null; ui.show('online'); }, nstart: () => { net.level = set.level; net.start(); },
       copy: async () => { const u = location.origin + location.pathname + '#room=' + net.code; try { await navigator.clipboard.writeText(u); ui.toast('초대 링크를 복사했어요'); } catch { api.sheet(`<h2>초대 링크</h2><p style="user-select:text">${esc(u)}</p>`, [['닫기', () => { }]]); } } };
     A[d.act]?.();
   });
   m.addEventListener('input', (e) => { if (e.target.id === 'nick') { profile.name = e.target.value.replace(/[<>&"'`]/g, '').trim().slice(0, 12); saveProfile(); top(); } if (e.target.id === 'code') e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
-  m.addEventListener('submit', (e) => { e.preventDefault(); const c = $('#code').value; if (c.length !== 5) say('코드 5자리를 넣어 주세요.'); else connect('join', c); });
+  m.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.dataset.form === 'acc') { accSubmit(e.target); return; } const c = $('#code').value; if (c.length !== 5) say('코드 5자리를 넣어 주세요.'); else connect('join', c); });
   addEventListener('keydown', (e) => { if (e.code === 'Escape' && !m.hidden && $('#panel').hidden && $('#scene').hidden && cur !== 'home' && cur !== 'lobby') ui.show('home'); });
   addEventListener('beforeunload', () => net?.close());
   const inv = location.hash.match(/^#room=([A-Z0-9]{5})$/); if (inv) { history.replaceState(null, '', location.pathname); setTimeout(() => { ui.show('online'); $('#code').value = inv[1]; if (profile.name) connect('join', inv[1]); else say('닉네임을 정하고 참가를 눌러 주세요.'); }, 0); }
