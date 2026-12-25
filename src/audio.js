@@ -1,0 +1,30 @@
+import { clamp } from './track.js';
+// 엔진음: V6 점화 펄스를 직접 합성한 루프를 회전수에 맞춰 재생
+export class Sound {
+  constructor() { this.on = false; this.vol = .8; }
+  async start() {
+    if (this.on) { this.ctx.resume(); return; } const C = this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.on = true; const m = this.master = C.createGain(), cp = C.createDynamicsCompressor(); m.gain.value = this.vol; cp.threshold.value = -14; cp.ratio.value = 5; m.connect(cp).connect(C.destination);
+    const load = this.engine(C, 1), off = this.engine(C, 0); this.bufs = [load, off]; const nz = this.noise = C.createBuffer(1, C.sampleRate * 2, C.sampleRate); { const d = nz.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    this.eng = this.voice(m, true); const N = (type, f, q) => { const s = C.createBufferSource(); s.buffer = nz; s.loop = true; const b = C.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = C.createGain(); g.gain.value = 0; s.connect(b).connect(g).connect(m); s.start(0, Math.random()); return { b, g }; };
+    this.wind = N('bandpass', 700, .5); this.tyre = N('bandpass', 1050, 5); this.rum = N('lowpass', 140, 1); this.grav = N('bandpass', 2300, .6); this.rn = N('highpass', 2600, .3); this.turbo = C.createOscillator(); this.turbo.type = 'sine'; this.tg = C.createGain(); this.tg.gain.value = 0; this.turbo.connect(this.tg).connect(m); this.turbo.start(); this.ai = [0, 1, 2, 3].map(() => this.voice(m, false));
+  }
+  engine(C, load) {
+    const sr = C.sampleRate, cyc = Math.round(sr * 120 / 9000), n = 72, L = cyc * n, b = C.createBuffer(1, L, sr), d = b.getChannelData(0), amp = [1, .86, 1.08, .92, 1.05, .82], fr = load ? [[430, 260, 1], [910, 380, .8], [1750, 520, .55], [3300, 900, .34], [5600, 1500, .16]] : [[320, 240, 1], [700, 420, .5], [1500, 700, .2]];
+    const plen = Math.round(sr * .012); for (let k = 0; k < n * 6; k++) { const at = Math.round((k + (k % 2 ? .035 : 0)) * cyc / 6 + (Math.random() - .5) * (load ? 2 : 7)), a = amp[k % 6] * (1 + (Math.random() - .5) * (load ? .12 : .45)); for (let i = 0; i < plen; i++) { const t = i / sr; let v = 0; for (const [f, dc, g] of fr) v += Math.sin(6.2832 * f * t) * Math.exp(-dc * t) * g; v += (Math.random() * 2 - 1) * Math.exp(-t * 900) * (load ? .32 : .14); d[(at + i + L) % L] += v * a; } }
+    let mx = 0; for (let i = 0; i < L; i++) { d[i] = Math.tanh(d[i] * (load ? 1.15 : .7)); mx = Math.max(mx, Math.abs(d[i])); } for (let i = 0; i < L; i++) d[i] /= mx; return b;
+  }
+  voice(out, two) {
+    const C = this.ctx, f = C.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 5000; const g = C.createGain(); g.gain.value = 0; const p = C.createStereoPanner(); f.connect(g).connect(p).connect(out); const mk = (b) => { const s = C.createBufferSource(); s.buffer = b; s.loop = true; const q = C.createGain(); q.gain.value = 0; s.connect(q).connect(f); s.start(0, Math.random() * .4); return { s, q }; }; const a = mk(this.bufs[0]), o = two ? mk(this.bufs[1]) : null; if (!two) a.q.gain.value = 1; return { a, o, f, g, p };
+  }
+  burst(f, dur, g, type = 'lowpass') { if (!this.on) return; const C = this.ctx, s = C.createBufferSource(); s.buffer = this.noise; const b = C.createBiquadFilter(); b.type = type; b.frequency.value = f; const v = C.createGain(); v.gain.setValueAtTime(g, C.currentTime); v.gain.exponentialRampToValueAtTime(.001, C.currentTime + dur); s.connect(b).connect(v).connect(this.master); s.start(0, Math.random()); s.stop(C.currentTime + dur); }
+  beep(f, dur = .12, g = .12) { if (!this.on) return; const C = this.ctx, o = C.createOscillator(), v = C.createGain(); o.frequency.value = f; v.gain.setValueAtTime(g, C.currentTime); v.gain.exponentialRampToValueAtTime(.001, C.currentTime + dur); o.connect(v).connect(this.master); o.start(); o.stop(C.currentTime + dur); }
+  update(c, cam, others, inside, wet) {
+    if (!this.on) return; const C = this.ctx, t = C.currentTime, S = (p, v, k = .025) => p.setTargetAtTime(v, t, k), r = c.rpm / 9000, th = c.shift > 0 ? .1 : c.thr, e = this.eng;
+    S(e.a.s.playbackRate, r, .012); S(e.o.s.playbackRate, r, .012); S(e.a.q.gain, .18 + .82 * th, .03); S(e.o.q.gain, .75 * (1 - th), .03); S(e.f.frequency, (inside ? 2600 : 3600) + 7000 * th * c.rpm / 12000, .04); S(e.g.gain, (.20 + .20 * th) * (.55 + .45 * c.rpm / 12000));
+    S(this.turbo.frequency, 2400 + c.rpm * .62); S(this.tg.gain, .006 + .012 * th * c.rpm / 12000); const v = c.v; S(this.wind.g.gain, Math.min(.26, v * v * 3.2e-5) * (inside ? 1.25 : 1)); S(this.wind.b.frequency, 380 + v * 11); const sl = Math.max(Math.abs(c.slipF) - .085, Math.abs(c.slipR) - .085, c.lock * .1, c.spin * .08 - .01); S(this.tyre.g.gain, wet ? 0 : clamp(sl * 4.2, 0, .32) * Math.min(1, v / 12)); S(this.tyre.b.frequency, 820 + v * 5);
+    const kb = c.surf.filter((q) => q === 1).length, gr = c.surf.filter((q) => q === 2 || q === 3).length; S(this.rum.g.gain, Math.min(1, v / 20) * (kb * .30 + gr * .14 + .03) * (kb ? .6 + .4 * Math.sign(Math.sin(t * v * 2)) : 1), .008); S(this.grav.g.gain, gr ? .10 * Math.min(1, v / 25) : 0); S(this.rn.g.gain, wet ? .05 + v * .0012 : 0);
+    if (this.lastG && this.lastG !== c.gear) { if (c.gear > this.lastG) this.burst(900, .07, .30); else if (th < .2) this.burst(500, .12, .34); } this.lastG = c.gear;
+    this.ai.forEach((a, i) => { const o = others[i]; if (!o) { S(a.g.gain, 0, .1); return; } const w = o.car.worldV(), dx = o.car.x - cam.x, dz = o.car.z - cam.z, d = Math.hypot(dx, dz) || 1, rv = ((w.x - cam.vx) * dx + (w.z - cam.vz) * dz) / d, dop = clamp(343 / (343 + rv), .6, 1.7); S(a.a.s.playbackRate, o.car.rpm / 9000 * dop, .03); S(a.f.frequency, clamp(9000 / (1 + d * .035), 500, 8000)); S(a.g.gain, .26 * (.35 + .65 * o.car.thr) / (1 + d * d * .008 + d * .05), .04); S(a.p.pan, clamp((dx * cam.rx + dz * cam.rz) / (d + 3), -.9, .9)); });
+  }
+  quiet() { if (!this.on) return; const t = this.ctx.currentTime; for (const g of [this.eng.g, this.wind.g, this.tyre.g, this.rum.g, this.grav.g, this.rn.g, this.tg, ...this.ai.map((a) => a.g)]) g.gain.setTargetAtTime(0, t, .06); }
+}
