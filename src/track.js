@@ -1,16 +1,11 @@
 // 서킷 데이터: 다각형 + 코너 반경 -> 부드러운 중심선, 고저차, 런오프, 연석, 레이싱 라인
+import { TRACKS } from './tracks.js';
 export const HW = 7; // 도로 반폭 (m)
-const V = [ // x, z, 코너 반경
-  [660, 0, 34], [590, 250, 46], [830, 330, 85], [880, 640, 240], [730, 930, 75],
-  [390, 830, 130], [250, 1010, 52], [-70, 960, 30], [70, 630, 48], [-190, 545, 190],
-  [-370, 680, 85], [-560, 550, 80], [-720, 660, 75], [-930, 520, 62], [-900, 240, 260], [-800, 0, 66],
-];
-export const CORNER_NAMES = ['한빛 헤어핀', '', '남산 커브', '', '돌담', '', '물레방아', '너럭바위', '', '', '에스', '', '', '솔숲', '', '마지막 코너'];
 const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
-function fillet() {
+function fillet(V) {
   const out = [], n = V.length, apex = [];
   for (let i = 0; i < n; i++) {
     const [px, pz] = V[(i + n - 1) % n], [x, z, R] = V[i], [qx, qz] = V[(i + 1) % n];
@@ -52,8 +47,8 @@ function blur(arr, r, it = 1) {
   return a;
 }
 
-export function buildTrack() {
-  const f = fillet();
+export function buildTrack(def = TRACKS[0]) {
+  const f = fillet(def.V);
   let { pts, len } = resample(f.pts, 5400);
   let X = blur(pts.map((p) => p[0]), 7, 3), Z = blur(pts.map((p) => p[1]), 7, 3);
   const dense = Array.from(X, (x, i) => [x, Z[i]]);
@@ -72,14 +67,13 @@ export function buildTrack() {
   let k = new Float64Array(N);
   for (let i = 0; i < N; i++) { let d = psi[(i + 1) % N] - psi[(i + N - 1) % N]; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; k[i] = d / (2 * ds); }
   k = blur(k, 2, 2);
-  // 고저차 (키포인트: 랩 진행 비율, 높이 m)
-  const H = [[0, 0], [.07, .5], [.1, 2], [.16, 13], [.24, 19], [.32, 11], [.39, 4], [.46, 6], [.53, 15], [.6, 20], [.68, 13], [.76, 7], [.84, 3], [.9, .6], [.95, 0]];
+  const H = def.H; // 고저차 키포인트
   for (let i = 0; i < N; i++) {
     const u = i / N; let j = H.length - 1; while (j > 0 && H[j][0] > u) j--;
     const a = H[j], b = H[(j + 1) % H.length], e = b[0] <= a[0] ? 1 : b[0];
     y[i] = lerp(a[1], b[1], smooth((u - a[0]) / (e - a[0])));
   }
-  const ys = blur(y, 45, 3); y.set(ys);
+  const ys = blur(y, 45, 3); { const y0 = ys[0]; y.set(ys.map((v) => v - y0)); }
   const bank = blur(Float64Array.from(k, (c) => clamp(c * 2.2, -.055, .055)), 12, 2);
   const grade = new Float64Array(N); for (let i = 0; i < N; i++) grade[i] = (y[(i + 1) % N] - y[(i + N - 1) % N]) / (2 * ds);
 
@@ -97,13 +91,13 @@ export function buildTrack() {
       let out = 0, inn = 0;
       for (let j = -14; j <= 55; j++) { const c = k[(i - j + N) % N] * sg; const g = j < 0 ? 1 + j / 14 : 1 - j / 55; if (c < 0) out = Math.max(out, clamp(-c * 60, 0, 1) * g); else inn = Math.max(inn, c); }
       for (let j = 0; j <= 30; j++) { const c = k[(i + j) % N] * sg; if (c < 0) out = Math.max(out, clamp(-c * 60, 0, 1) * (1 - j / 30)); }
-      w[i] = HW + 9 + 24 * out;
+      w[i] = def.street ? HW + 3 + 7 * out : HW + 9 + 24 * out;
       if (inn > 1 / 200) w[i] = Math.min(w[i], HW + 9);
       if (inn > 0) w[i] = Math.min(w[i], .72 / inn);
       if (near[i] < 200) w[i] = Math.min(w[i], near[i] / 2 - 3);
-      type[i] = out > .55 ? 1 : 0;
+      type[i] = def.street ? 2 : out > .55 ? 1 : 0;
       const s = i * ds, c = k[i] * sg;
-      if (s < 330 || s > len - 620) w[i] = Math.min(w[i], sg > 0 ? HW + 7 : HW + 4.5);
+      if (s < 330 || s > len - 620) w[i] = Math.min(w[i], sg > 0 ? (def.street ? HW + 3.5 : HW + 7) : HW + 4.5);
       if (c > 1 / 260) kerb[i] = 1;                              // 안쪽 연석
       let ex = 0; for (let j = 8; j < 34; j++) if (-k[(i - j + N) % N] * sg > 1 / 170) ex = 1; if (ex && Math.abs(k[i]) < 1 / 130) kerb[i] = 1; // 출구 연석
     }
@@ -114,12 +108,11 @@ export function buildTrack() {
     return { w: blur(w, 10, 2), type, kerb: blur(kerb, 3, 1) };
   };
   const L = side(1), R = side(-1);
-  const T = { N, ds, len, x, y, z, tx, tz, psi, k, bank, grade, L, R, apex: f.apex };
+  const T = { def, near, N, ds, len, x, y, z, tx, tz, psi, k, bank, grade, L, R, apex: f.apex };
   T.corners = f.apex.map((a, n) => { let b = 0, m = 1e9; for (let i = 0; i < N; i++) { const d = Math.hypot(x[i] - a[0], z[i] - a[1]); if (d < m) { m = d; b = i; } } return { i: b, s: b * ds, n }; }).sort((a, b) => a.s - b.s);
-  T.corners.forEach((c, i) => { c.num = i + 1; c.name = CORNER_NAMES[i]; });
+  T.corners.forEach((c, i) => { c.num = i + 1; });
   T.sectors = [len * .335, len * .665];
-  // DRS 구간: [감지, 시작, 끝]
-  T.drs = [{ det: len - 700, on: len - 560, off: 395 }, { det: T.corners[13].s - 120, on: T.corners[13].s + 95, off: T.corners[15].s - 125 }];
+  T.drs = def.drs ? def.drs(T) : autoDrs(T); // {det 감지, on 시작, off 끝}
 
   T.project = (px, pz, hint, out = {}) => {
     let b = -1, bd = 1e18;
@@ -156,6 +149,13 @@ export function buildTrack() {
   return T;
 }
 
+// 가장 긴 직선 두 곳을 DRS 구간으로
+function autoDrs(T) {
+  const { N, k, ds, len } = T, run = []; let s0 = 0; while (Math.abs(k[s0]) < .0024) s0++;
+  for (let i = 0; i < N;) { const a = s0 + i; if (Math.abs(k[a % N]) >= .0024) { i++; continue; } let b = a; while (b - s0 < N && Math.abs(k[b % N]) < .0024) b++; run.push([a, b]); i = b - s0; }
+  return run.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0])).slice(0, 2).filter((r) => (r[1] - r[0]) * ds > 330).map(([a, b]) => ({ det: (a * ds - 110 + len) % len, on: (a * ds + 85) % len, off: (b * ds - 130) % len }));
+}
+
 // K1999 방식 최소 곡률 라인
 function racingLine(T) {
   const M = Math.round(T.len / 4), px = new Float64Array(M), pz = new Float64Array(M), nx = new Float64Array(M), nz = new Float64Array(M), d = new Float64Array(M), o = {};
@@ -183,4 +183,11 @@ function racingLine(T) {
   const kk = blur(k, 1, 2), step = T.len / M;
   const seg = new Float64Array(M); for (let i = 0; i < M; i++) { const b = (i + 1) % M; seg[i] = Math.hypot(X(b) - X(i), Zz(b) - Zz(i)); }
   return { M, step, d, k: kk, seg, v: null, dAt: (s) => { const f = (((s % T.len) + T.len) % T.len) / step, i = Math.floor(f) % M; return lerp(d[i], d[(i + 1) % M], f - Math.floor(f)); }, vAt: null };
+}
+
+// 메뉴용 서킷 외곽선: SVG path, 길이(m), 코너 수
+export function outline(def) {
+  if (def.shape) return def.shape; const { pts } = fillet(def.V), n = pts.length; let len = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  pts.forEach((p, i) => { const q = pts[(i + 1) % n]; len += Math.hypot(q[0] - p[0], q[1] - p[1]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+  return def.shape = { len, turns: def.V.length, d: 'M' + pts.map((p) => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L') + 'Z', box: `${x0 - 70} ${z0 - 70} ${x1 - x0 + 140} ${z1 - z0 + 140}` };
 }

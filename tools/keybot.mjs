@@ -1,6 +1,7 @@
+import {trackDef} from '../src/tracks.js';
 // 키보드 조작감 검증: 100ms 반응, 좌/우/가속/브레이크 on-off 만 사용
 import {buildTrack,HW,clamp} from '../src/track.js';import {Car,speedProfile,P} from '../src/physics.js';
-const T=buildTrack();
+const T=buildTrack(trackDef(process.env.TRACK));
 function run(name,as,pace,wet=0,brakeAid=false){const c=new Car(T,as);c.wet=wet;c.temp=95;c.place(T.len-300,T.line.dAt(T.len-300));c.vx=60;c.gear=5;const pr=speedProfile(T,wet,pace),dt=1/240,o={};let k={l:0,r:0,t:0,b:0},s=0,th=0,br=0,t=0,nx=0,laps=[],ls=0,last=c.p.s,off=0,spins=0,sp=0,wall=0,maxB=0;const where={};
 while(t<290&&laps.length<4){if(t>=nx){nx=t+.1;const v=Math.max(c.vx,5),L=8+v*.42,q=T.pos(c.p.s+L,T.line.dAt(c.p.s+L),o),dx=q.x-c.x,dz=q.z-c.z,S=Math.sin(c.psi),C=Math.cos(c.psi),fx=-S*dx-C*dz,ly=-C*dx+S*dz,need=2*ly/(fx*fx+ly*ly)*v*v/c.aymax(v)+(2*ly/(fx*fx+ly*ly)*v-c.r)*.35;k.l=need>s+.10||need>.85;k.r=need<s-.10||need<-.85;if(Math.abs(need)<.07)k.l=k.r=0;const e=pr.at(c.p.s+v*.15)-v;k.t=e>-.5;k.b=e<-1.5}
 const to=(k.l?1:0)-(k.r?1:0),rate=to===0?6.5:Math.sign(to)!==Math.sign(s)&&s?8:3.6-clamp(c.v/90,0,1)*1.9;s+=clamp(to-s,-rate*dt,rate*dt);th+=clamp((k.t?1:0)-th,-9*dt,6*dt);br+=clamp((k.b?1:0)-br,-10*dt,7*dt);c.step(dt,{thr:th,brk:br,steer:s});t+=dt;
