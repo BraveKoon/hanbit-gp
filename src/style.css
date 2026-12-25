@@ -132,3 +132,5 @@ body.cockpit #tower li:not(.nr){display:none}
 /* 차고: 목록 뒤에 깔린 빈 곳을 드래그하면 차가 돈다 */
 #orbit{position:fixed;inset:0;z-index:0;touch-action:none;cursor:grab}.drag #orbit{cursor:grabbing}.s-garage>:not(#orbit){position:relative;z-index:1}.s-garage .sh{pointer-events:none}.s-garage .sh button{pointer-events:auto}#scr.s-garage{touch-action:auto}
 @media(max-width:820px) and (min-height:501px){#menu:has(.s-garage){background:linear-gradient(180deg,rgba(8,11,15,.5),rgba(8,11,15,.1) 22%,rgba(8,11,15,.1) 40%,rgba(8,11,15,.8) 54%)}}
+/* 3D를 못 열었을 때 */
+#load.fail{justify-items:center;gap:12px;padding:24px;z-index:9}#load.fail b{font-size:20px;color:var(--mut)}#load.fail strong{font-size:24px;letter-spacing:-.02em;word-break:keep-all}#load.fail p{max-width:420px;color:#c3ccd5;font-size:15px;line-height:1.6;word-break:keep-all}#load.fail button{margin-top:10px;min-width:150px;min-height:48px;padding:12px 24px;border-radius:6px;background:var(--ink);color:#0b0e12;font-size:16px;font-weight:800}

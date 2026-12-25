@@ -52,6 +52,7 @@
 | `src/world.js` | 하늘, 노면, 지형, 관중석, 피트, 나무 |
 | `src/carview.js`, `src/teams.js` | 머신 렌더링, 팀 리버리 |
 | `src/orbit.js` | 메뉴와 차고의 카메라(드래그 회전, 확대) |
+| `src/gpu.js` | 3D를 못 열거나 끊겼을 때의 안내 |
 | `src/fx.js`, `src/audio.js` | 연기·물보라·불꽃·비, 엔진음 합성 |
 | `src/ui.js` | 홈과 각 모드 화면, 대화 장면 |
 | `src/story.js`, `src/cast.js` | 스토리 대본, 등장인물 그림 |

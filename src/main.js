@@ -1,7 +1,7 @@
 import '@fontsource/saira-condensed/600.css'; import '@fontsource/saira-condensed/700.css'; import '@fontsource/saira-condensed/800.css'; import './style.css';
 import * as THREE from 'three';
 import { Post } from './post.js'; import { Pace, ratios, isMobile } from './quality.js';
-import { buildTrack, HW, clamp } from './track.js'; import { trackDef } from './tracks.js'; import { Car, collide, speedProfile, speedSet } from './physics.js'; import { TYRES, bestTyre, wetGrip, isRain } from './tyres.js'; import { makeRace, initCar, weather, startTyre, plan, advise, pitDrive, callVsc, tickVsc, vscCap, blueFor, yellowAhead, blame, classify, usedBoth, isGP, LIMIT } from './race.js'; import { Driver } from './ai.js'; import { World } from './world.js'; import { Orbit } from './orbit.js';
+import { buildTrack, HW, clamp } from './track.js'; import { trackDef } from './tracks.js'; import { Car, collide, speedProfile, speedSet } from './physics.js'; import { TYRES, bestTyre, wetGrip, isRain } from './tyres.js'; import { makeRace, initCar, weather, startTyre, plan, advise, pitDrive, callVsc, tickVsc, vscCap, blueFor, yellowAhead, blame, classify, usedBoth, isGP, LIMIT } from './race.js'; import { Driver } from './ai.js'; import { World } from './world.js'; import { Orbit } from './orbit.js'; import { open3d, bootFail, fail } from './gpu.js';
 import { loadCar, CarView, TailLights, lampOf } from './carview.js'; import { Fx } from './fx.js'; import { Sound } from './audio.js'; import { TEAMS } from './teams.js'; import { Hud, fmt } from './hud.js'; import { Input } from './input.js'; import { profile, saveProfile, recKey, questEvents, addXp, liveryOf } from './profile.js'; import { initUi, ui, dropNet } from './ui.js'; import { Net, packCar, applyCar, moveRemote, STRIDE, HEAD, RATE } from './net.js';
 
 const $ = (q) => document.querySelector(q);
@@ -9,9 +9,9 @@ const set = profile.set, save = saveProfile; let cfg = { mode: 'race', track: 'h
 const LEVEL = { easy: { ai: .87, as: { tc: 1, abs: 1, stab: 1 }, brake: true, line: true, dmg: .3, t: '제동 보조, 자동 DRS, 주행 라인이 모두 켜져요.' }, normal: { ai: .925, as: { tc: 1, abs: 1, stab: 1 }, line: true, dmg: .7, t: '주행 라인을 보면서 직접 제동해요. TC와 ABS는 켜져요.' }, pro: { ai: .985, as: { tc: .72, abs: .55, stab: .6 }, dmg: 1, t: '주행 라인이 없고 TC와 ABS가 약해요. 신호 전에 움직이면 페널티예요.' } };
 const bar = (p, t) => { $('#load i').style.width = p + '%'; if (t) $('#load span').textContent = t; return new Promise((r) => setTimeout(r, 30)); };
 
-const R = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' }); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping;
+const R = open3d($('#gl'), () => new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: false, powerPreference: 'high-performance' })); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping;
 export const LEVEL_TEXT = Object.fromEntries(Object.entries(LEVEL).map(([k, v]) => [k, v.t]));
-const cam = new THREE.PerspectiveCamera(62, 1, .08, 5200); let post, lens, T, W, fx, tail, hud, inp, snd = new Sound(), all = [], me = null, state = 'load', clock = 0, raceT = 0, camMode = 0, prof, lineMesh, ghost, ghostRec = null, order = [], paused = false, lightSeq = null, menuCar, orbit, shake = 0, tvCams, finishT = 0, fastest = null, loading = false, net = null, netMe = 0, race = null;
+const cam = new THREE.PerspectiveCamera(62, 1, .08, 5200); let post, lens, T, W, fx, tail, hud, inp, snd = new Sound(), all = [], me = null, state = 'load', clock = 0, raceT = 0, camMode = 0, prof, lineMesh, ghost, ghostRec = null, order = [], paused = false, lightSeq = null, menuCar, orbit, shake = 0, tvCams, finishT = 0, fastest = null, loading = false, gone = false, net = null, netMe = 0, race = null;
 const LENS = { uniforms: { tDiffuse: { value: null }, tBloom: { value: null }, bl: { value: 0 }, px: { value: new THREE.Vector2() }, sh: { value: 0 }, amt: { value: 0 }, asp: { value: 1 }, t: { value: 0 }, vig: { value: .32 }, expo: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse,tBloom;uniform vec2 px;uniform float bl,sh,amt,asp,t,vig,expo;
 vec3 aces(vec3 c){const mat3 A=mat3(vec3(.59719,.07600,.02840),vec3(.35458,.90834,.13383),vec3(.04823,.01566,.83777));const mat3 B=mat3(vec3(1.60475,-.10208,-.00327),vec3(-.53108,1.10813,-.07276),vec3(-.07367,-.00605,1.07602));c=A*(c*expo/.6);c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(B*c,0.,1.);}
 vec3 srgb(vec3 c){return mix(1.055*pow(c,vec3(.41666))-.055,c*12.92,vec3(lessThanEqual(c,vec3(.0031308))));}
@@ -22,6 +22,7 @@ const pace = new Pace(), LITE = CarView.lite = isMobile(); // LITE: 휴대폰과
 function resize(fresh) { const w = innerWidth, h = innerHeight, D = devicePixelRatio, Q = ratios(w, h, D, LITE), auto = set.gfx === 'auto'; if (auto) pace.range(Q, fresh); const q = auto ? pace.r : Q[set.gfx] || Q.medium; cam.aspect = w / h; cam.updateProjectionMatrix(); R.setPixelRatio(q); R.setSize(w, h, false); post?.setSize(w * q, h * q); if (lens) { lens.uniforms.asp.value = w / h; lens.uniforms.sh.value = clamp((D / q - 1) * .16, 0, .14); } }
 function gfx(keep) { const low = set.gfx === 'low'; if (post) { post.bloom = !low; post.setSamples(set.gfx === 'high' ? 4 : 2); } const sz = low ? 1024 : set.gfx === 'high' ? 4096 : 2048; if (W && W.sun.shadow.mapSize.x !== sz) { W.sun.shadow.mapSize.set(sz, sz); W.sun.shadow.map?.dispose(); W.sun.shadow.map = null; } if (W && LITE) { const a = set.gfx === 'high' ? 4 : 2; if (W.noise.anisotropy !== a) { W.noise.anisotropy = a; W.noise.needsUpdate = true; } } resize(!keep); }
 
+$('#gl').addEventListener('webglcontextlost', () => { gone = paused = true; snd.vol = 0; if (snd.master) snd.master.gain.value = 0; fail('lost'); });
 async function boot() {
   await bar(12); await Promise.all(['600 20px', '700 20px', '800 20px'].map((f) => document.fonts.load(f + ' "Saira Condensed"').catch(() => 0)));
   await bar(24, '머신을 조립하고 있어요'); await loadCar(); await bar(44, '관중석과 숲을 채우고 있어요');
@@ -211,7 +212,7 @@ function frame(dt) {
 }
 let dirtySize = false, last = 0, acc = 0; const H = 1 / 120;
 function loop(t) {
-  requestAnimationFrame(loop); if (loading) { last = t; return; } const raw = (t - last) / 1000; last = t; const dt = Math.min(raw, .1); inp.poll(); const most = net ? 60 : 12; if (dirtySize) { dirtySize = false; resize(); } if (inp.hit('pause')) { if (!paused) pause(); }
+  if (gone) return; requestAnimationFrame(loop); if (loading) { last = t; return; } const raw = (t - last) / 1000; last = t; const dt = Math.min(raw, .1); inp.poll(); const most = net ? 60 : 12; if (dirtySize) { dirtySize = false; resize(); } if (inp.hit('pause')) { if (!paused) pause(); }
   if (!paused && state !== 'menu') { acc += net ? Math.min(raw, 1) : dt; let n = 0; while (acc >= H && n++ < most) { step(H); acc -= H; } if (n >= most && !(net && acc < 2)) acc = 0; } frame(dt);
   if (set.gfx === 'auto' && !document.hidden && pace.tick(raw, state === 'race' && !paused)) dirtySize = true;
 }
@@ -219,4 +220,4 @@ function loop(t) {
 let bgT = 0; setInterval(() => { const n = performance.now(), d = (n - bgT) / 1000; bgT = n; if ((!document.hidden && n - last < 400) || !net || loading || paused || state === 'menu' || state === 'load') return; if (document.hidden) inp.k = {}; for (let i = 0, m = Math.min(240, Math.round(d * 120)); i < m; i++) step(H); }, 200);
 // 자동 점검용 훅 (개발 서버에서만)
 if (import.meta.env.DEV) window.__g = { get s() { return { state, me, all, order, T, W, cam, R, raceT, set, inp, fx, camMode, post, pace }; }, begin, toMenu, loadTrack, ui, profile, get net() { return net; }, cam(i) { camMode = i; camSnap = true; }, get race() { return race; }, sim(sec, auto = true) { const lvl = cfg.level; me.bot = auto; for (let i = 0; i < sec * 120; i++) { if (auto && state === 'race' && me.pit.st < 2 && !me.out) { const I = me.dr.update(H, me, all, raceT); inp.force = { thr: I.thr, brk: I.brk, raw: I.raw, ers: I.ers }; const st = me.car.step; me.car.step = function (d, q) { if (me.pit.st > 1 || me.out || race.vsc) return st.call(this, d, q); q.thr = I.thr; q.brk = I.brk; q.raw = I.raw; q.ers = I.ers; return st.call(this, d, q); }; step(H); delete me.car.step; inp.force = null; } else step(H); } void lvl; frame(H); }, frame };
-boot().catch((e) => { console.error(e); $('#load span').textContent = '시작하지 못했어요. 브라우저의 WebGL(하드웨어 가속) 설정을 확인해 주세요.'; });
+boot().catch((e) => { console.error(e); bootFail(e); });
