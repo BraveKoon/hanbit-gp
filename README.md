@@ -7,7 +7,7 @@
 - **온라인 매치**: 방 코드나 빠른 매치로 최대 8명. 남는 자리는 AI가 채웁니다.
 - **타이어와 피트**: 소프트, 미디엄, 하드, 인터, 웨트. 바퀴마다 닳고 식으며 펑크가 납니다. 피트에서 타이어와 앞날개를 바꿉니다.
 - **파손과 리타이어**: 충돌하면 날개와 바퀴가 떨어지고, 주행 불능이 되면 리타이어합니다.
-- **퀘스트와 차고**: 매일 바뀌는 퀘스트, 도전 과제, 크레딧으로 여는 리버리.
+- **퀘스트와 차고**: 매일 바뀌는 퀘스트, 도전 과제, 크레딧으로 여는 리버리. 차고에서는 차를 드래그로 돌려 보고 스크롤이나 두 손가락으로 확대해요.
 
 기록과 진행 상황은 브라우저(localStorage)에 저장됩니다.
 
@@ -51,6 +51,7 @@
 | `src/pitlane.js`, `src/debris.js` | 피트레인과 크루, 떨어져 나간 부품 |
 | `src/world.js` | 하늘, 노면, 지형, 관중석, 피트, 나무 |
 | `src/carview.js`, `src/teams.js` | 머신 렌더링, 팀 리버리 |
+| `src/orbit.js` | 메뉴와 차고의 카메라(드래그 회전, 확대) |
 | `src/fx.js`, `src/audio.js` | 연기·물보라·불꽃·비, 엔진음 합성 |
 | `src/ui.js` | 홈과 각 모드 화면, 대화 장면 |
 | `src/story.js`, `src/cast.js` | 스토리 대본, 등장인물 그림 |
@@ -60,7 +61,8 @@
 | `src/main.js`, `src/hud.js`, `src/input.js` | 게임 진행, 화면 표시, 입력 |
 | `public/models/*.glb` | 머신과 바퀴 모델. `node tools/car.mjs <원본 glb>`로 만들어요 |
 | `tools/car.mjs`, `tools/car-ao.mjs` | 원본 모델을 게임용으로 바꾸는 변환기 |
-| `tools/car-base.glb` | 변환기가 드라이버와 거울을 가져오는 sculta 모델 |
+| `public/models/steering.png` | 핸들 앞면 그림(변환기가 함께 만들어요) |
+| `tools/car-base.glb` | 변환기가 드라이버를 가져오는 sculta 모델 |
 | `tools/*.mjs` | 화면 없이 물리와 AI를 검증하는 스크립트 (`npm run sim`) |
 
 `TRACK=haemu npm run sim`처럼 서킷을 고를 수 있고, `node tools/story.mjs`는 스토리 목표의 난이도를, `node tools/gp.mjs haemu 5 mixed`는 피트와 규칙을 넣은 전체 레이스를 점검합니다.
@@ -69,4 +71,4 @@
 
 ## 모델 출처
 
-머신은 [F1 2022 {FREE!!}](https://sketchfab.com/3d-models/f1-2022-free-013c9e89d2244e37924031dfe4ccf4c3)(제작: [3dblender_1](https://sketchfab.com/3dblender_1), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))를 바탕으로 만들었어요. 표면을 펴고 면을 줄였고, 앞날개, 디퓨저, 바닥 날개, 조종석 안쪽, 타이어, 도색은 새로 만들었어요.
+머신은 [2026 McLaren MCL40](https://sketchfab.com/3d-models/96214ad5624f42a0861f77008f8d29e7)(제작: [Tyler_Dave](https://sketchfab.com/Tyler_Dave), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))을 바탕으로 만들었어요. 상표 스티커와 팀 도색을 빼고, 비율을 조금 맞추고, 면을 줄이고, 부품을 나눴어요. 도색과 타이어 표시는 새로 만들었어요. 이 게임은 McLaren이나 Formula 1과 관계없는 팬 작품이에요.
