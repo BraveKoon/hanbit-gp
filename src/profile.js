@@ -46,7 +46,7 @@ export const LIVERIES = [
 ];
 export function liveryState(l) { if (l.id === 'team' || profile.owned.includes(l.id)) return 'own'; if (l.level) return level().n >= l.level ? 'own' : 'lock'; if (l.story) return profile.story.done >= 8 ? 'own' : 'lock'; return profile.credits >= l.cost ? 'buy' : 'poor'; }
 export function buyLivery(id) { const l = LIVERIES.find((x) => x.id === id); if (!l || liveryState(l) !== 'buy') return false; profile.credits -= l.cost; profile.owned.push(id); saveProfile(); return true; }
-export function liveryOf(team, id) { const l = LIVERIES.find((x) => x.id === id); return !l || l.id === 'team' || liveryState(l) !== 'own' ? team : { ...team, c1: l.c1, c2: l.c2, c3: l.c3, pat: l.pat, ui: l.ui }; }
+export function liveryOf(team, id, any) { const l = LIVERIES.find((x) => x.id === id); return !l || l.id === 'team' || (!any && liveryState(l) !== 'own') ? team : { ...team, c1: l.c1, c2: l.c2, c3: l.c3, pat: l.pat, ui: l.ui }; }
 
 // ---------- 퀘스트 ----------
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

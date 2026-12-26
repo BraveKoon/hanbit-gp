@@ -1,6 +1,6 @@
 // 계정: 로그인, 그리고 기록을 서버와 맞추기. 로그인하지 않으면 지금까지처럼 이 기기에만 저장한다
 import { profile, acct, hooks, core, load, guest, forget, writeAcct, tidy } from './profile.js';
-import { merge, ghosts } from './merge.js';
+import { merge, ghosts } from './merge.js'; import { squeeze } from './ghost.js';
 import { server } from './link.js';
 const enc = new TextEncoder();
 export const ID = /^[a-z0-9_]{4,16}$/, status = { s: acct.cur ? (acct.cur.token ? 'wait' : 'auth') : 'none' }; // none, wait, ok, off, auth
@@ -15,7 +15,7 @@ const ask = async (act, b) => { const r = await call(act, b); if (r.error) throw
 async function lock(id, pw) { const k = await crypto.subtle.importKey('raw', enc.encode(pw.normalize('NFC')), 'PBKDF2', false, ['deriveBits']), b = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('hanbit-gp:' + id), iterations: 600000 }, k, 256)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 
 const times = () => Object.fromEntries(Object.entries(profile.rec.ghost || {}).map(([k, g]) => [k, g.time]));
-const pack = (all) => { const g = {}, gt = all ? {} : acct.cur?.base.gt || {}; for (const [k, v] of Object.entries(profile.rec.ghost || {})) if (v.time !== gt[k]) g[k] = JSON.stringify(v); return { core: core(), ghosts: g }; };
+const pack = (all) => { const g = {}, gt = all ? {} : acct.cur?.base.gt || {}; for (const [k, v] of Object.entries(profile.rec.ghost || {})) if (v.time !== gt[k]) g[k] = JSON.stringify(squeeze(v)); return { core: core(), ghosts: g }; };
 export const dirty = () => { const c = acct.cur; if (!c) return false; const p = pack(); return p.core !== c.base.core || Object.keys(p.ghosts).length > 0; };
 const read = (r) => ({ core: tidy(JSON.parse(r.core)), ghosts: Object.fromEntries(Object.entries(r.ghosts || {}).map(([k, v]) => [k, JSON.parse(v)])) });
 const setBase = (rev, c, gt) => { acct.cur.base = { rev, core: c, gt, pend: [] }; };
@@ -43,7 +43,10 @@ async function run(force) {
   } catch { mark('off'); later(30000); }
 }
 const later = (t) => { clearTimeout(timer); timer = setTimeout(() => sync(), t); };
-const flush = () => { if (!acct.cur?.token || !dirty()) return; const c = acct.cur, p = pack(), rev = c.base.rev, gt = times(); if (JSON.stringify(p).length > 55000) p.ghosts = {}; const slim = !Object.keys(p.ghosts).length; p.pid = note(p.core); call('push', { id: c.id, token: c.token, rev, ...p }, true).then((r) => { if (r.rev && !r.error && acct.cur === c && c.base.rev === rev) { setBase(r.rev, p.core, slim ? c.base.gt : gt); writeAcct(); if (dirty()) later(2000); else mark('ok'); } }).catch(() => { }); }; // 창이 닫힐 때. 못 보낸 것은 다음에 열 때 보낸다
+const size = (o) => enc.encode(JSON.stringify(o)).length;
+const flush = () => { if (!acct.cur?.token || !dirty()) return; const c = acct.cur, all = pack(), p = { core: all.core, ghosts: {} }, rev = c.base.rev, now = times(), gt = { ...c.base.gt }; let left = 60000 - size(p); // 브라우저가 닫히는 창에 허락하는 양은 64KB. 작은 고스트부터 들어가는 만큼 담는다
+  for (const [k, v] of Object.entries(all.ghosts).sort((a, b) => a[1].length - b[1].length)) { left -= size({ [k]: v }); if (left < 0) break; p.ghosts[k] = v; gt[k] = now[k]; }
+  p.pid = note(p.core); call('push', { id: c.id, token: c.token, rev, ...p }, true).then((r) => { if (r.rev && !r.error && acct.cur === c && c.base.rev === rev) { setBase(r.rev, p.core, gt); writeAcct(); if (dirty()) later(2000); else mark('ok'); } }).catch(() => { }); }; // 창이 닫힐 때. 못 보낸 것은 다음에 열 때 보낸다
 
 function enter(id, token, keep) { acct.cur = { id, token, keep, base: { rev: 0, core: '', gt: {} } }; }
 export const hasGuest = () => guest.some();
