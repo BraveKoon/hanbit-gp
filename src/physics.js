@@ -33,7 +33,7 @@ export class Car {
     if (B > 0) { this.rw = clamp(this.rw + e * .075 * B, 0, 1); this.su[2 + sd] += Math.max(0, e - 9) * .06 * B; }
     const w = (lon < 0 ? 2 : 0) + sd; if (S > .5) { this.su[w] += Math.max(0, e - 4.2) * .062 * S; this.fl = clamp(this.fl + Math.max(0, e - 2) * .035 * S, 0, 1); if (e > 5 && Math.random() < .3) this.flat[w] = 1; }
     for (let i = 0; i < 2; i++) if (this.fw[i] > .5) { this.fw[i] = 1; this.off |= 1 << i; } if (this.rw > .75) { this.rw = 1; this.off |= 4; }
-    for (let i = 0; i < 4; i++) if (this.su[i] >= 1) { this.su[i] = 1; this.off |= 8 << i; this.dead = true; } if (e > 22) this.dead = true; this.tally();
+    for (let i = 0; i < 4; i++) if (this.su[i] >= 1) { this.su[i] = 1; this.off |= 8 << i; this.dead = true; } if (e > 22) { this.dead = true; if (!(this.off >> 3)) { const k = (B > 0 ? 2 : 0) + sd; this.su[k] = 1; this.off |= 8 << k; } } this.tally(); // 주행 불능이면 바퀴 하나는 반드시 빠진다
   }
   // inp: thr, brk 0..1, steer -1..1 (왼쪽 +), raw: 조향각 직접 지정
   step(dt, inp) {

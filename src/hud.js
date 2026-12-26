@@ -24,7 +24,7 @@ export class Hud {
   }
   // 피트 예약 표시와 정차 시간
   pit(g) {
-    const { me, race, set, state } = g, q = me.pit, el = $('#pit'), grid = state === 'grid', show = set.mode !== 'tt' && !me.out && !me.fin && (q.st > 0 || grid); let k = 'off'; if (show) k = q.st === 3 ? 'stop' + (q.t < q.serve ? 'p' : 'w') : `${q.st}|${grid ? me.car.ty : q.ty}|${me.pen}`;
+    const { me, race, set, state } = g, q = me.pit, el = $('#pit'), grid = state === 'grid', show = !me.out && !me.fin && (q.st > 0 || grid); let k = 'off'; if (show) k = q.st === 3 ? 'stop' + (q.t < q.serve ? 'p' : 'w') : `${q.st}|${grid ? me.car.ty : q.ty}|${me.pen}`;
     if (k !== this.pitKey) { this.pitKey = k; el.hidden = !show; if (q.st === 3) el.innerHTML = `<b class="clk">0.0</b><span>${k.endsWith('p') ? `페널티 ${q.serve}초를 채우는 중` : [TYRES[q.ty].ko + ' 장착', q.wing && '앞날개 교체', q.fix && '차체 수리'].filter(Boolean).join(', ')}</span>`; else if (show) el.innerHTML = `<span>${grid ? '출발 타이어' : q.st === 1 ? '이번 랩 피트인' : '피트레인'}</span><div>${TYRES.map((t, i) => `<button data-t="${i + 1}" aria-pressed="${i === (grid ? me.car.ty : q.ty)}" aria-label="${t.ko}" style="--t:${t.col}">${t.id}</button>`).join('')}</div>${me.pen && !grid ? `<small>멈춰서 페널티 ${me.pen}초를 먼저 채워요</small>` : ''}`; }
     if (q.st === 3) el.firstChild.textContent = (q.t < q.serve ? q.serve - q.t : q.t - q.serve).toFixed(1);
     const n = $('#note'), txt = set.mode === 'tt' ? '' : [me.pen ? `페널티 ${me.pen}초` : '', race.gp && race.wet < .19 && !usedBoth(me) && !me.fin && !me.out ? '의무 교체 남음' : ''].filter(Boolean).join(' · '); if (n.textContent !== txt) n.textContent = txt;
