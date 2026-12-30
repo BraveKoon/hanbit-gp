@@ -1,6 +1,8 @@
 // 경기 규칙과 진행: 피트스톱, 타이어 전략, 가상 세이프티카, 청색기, 접촉 페널티, 변하는 날씨. 화면과 무관해서 Node에서도 돈다
 import { HW, clamp } from './track.js';
 import { P, last } from './physics.js';
+import { climate, tickClimate, roadGrip, airK } from './climate.js';
+import { specOf } from './specs.js';
 import { bestTyre, wetGrip, lifeLaps, isRain } from './tyres.js';
 export const LIMIT = 80 / 3.6; // 피트레인 제한 속도
 export const isGP = (laps) => laps >= 5 && laps < 900; // 5랩부터 그랑프리 규칙, 그 아래는 스프린트
@@ -19,6 +21,10 @@ const SKY = [
   [[0, .6, .55], [.18, .55, .3], [.34, .38, 0], [.52, .12, 0], [.66, 0, 0], [1, 0, 0]],
   [[0, 0, 0], [.18, 0, .2], [.28, .3, .7], [.42, .58, .7], [.55, .5, .1], [.72, .14, 0], [.84, 0, 0], [1, 0, 0]],
 ];
+// 기온, 습도, 노면 온도를 한 걸음 진행하고 모든 차에 알린다. dt가 0이면 시작값으로 맞춘다
+export function tickAir(R, all, dt) { const K = R.K; R.kt = (R.kt || 0) + dt; if (dt && R.kt < .25) return; tickClimate(K, clamp((R.time || 0) / (R.dur || 300), 0, 1), R.wet, R.rain, dt ? R.kt : 0); R.kt = 0; const g = roadGrip(K), a = airK(K); for (const e of all) e.car.env(K, g, a); }
+export const setAir = (R, id, cond, seed) => { R.K = climate(id, cond, seed); return R; };
+export const fitSpec = (e, id) => { e.car.sp = specOf(id); };
 export function weather(R, t) { const L = SKY[R.seed % 3], u = clamp(t / R.dur + (rnd(R.seed) - .5) * .08, 0, 1); let i = 0; while (i < L.length - 2 && L[i + 1][0] < u) i++; const a = L[i], b = L[i + 1], f = clamp((u - a[0]) / (b[0] - a[0]), 0, 1); R.wet = a[1] + (b[1] - a[1]) * f; R.rain = a[2] + (b[2] - a[2]) * f; }
 
 // ---------- AI 전략 ----------
@@ -66,8 +72,9 @@ function hold(e, dt, all, R) { // 정차: 받은 페널티를 먼저 채우고 �
 // ---------- 깃발 ----------
 // 가상 세이프티카: 차가 멈추면 모두 느려지고, 치우면 해제. 해제 뒤 선두가 한 랩을 돌 때까지 DRS 금지
 export function callVsc(R, t) { if (R.host === false) return; R.vsc = Math.max(R.vsc, t); }
-export function tickVsc(R, dt, lead) { if (R.vsc > 0) { if (R.host !== false) R.vsc = Math.max(0, R.vsc - dt); R.lock = lead + 1; } }
-export const vscCap = (R, s) => Math.min(54, R.set.at(s, .9) * .62);
+export function tickVsc(R, dt, lead) { R.va = R.vsc > 0 ? (R.va || 0) + dt : 0; if (R.vsc > 0) { if (R.host !== false) R.vsc = Math.max(0, R.vsc - dt); R.lock = lead + 1; } }
+// 켜진 순간 급제동하지 않게 제한 속도를 몇 초에 걸쳐 내린다
+export const vscCap = (R, s) => Math.max(Math.min(54, R.set.at(s, .9) * .62), 92 - 8 * (R.va || 0));
 // 한 바퀴 앞선 차가 바로 뒤에 붙었는지
 export function blueFor(e, all, L) { for (const o of all) { if (o === e || o.gone || o.out || o.fin || o.car.lane || o.prog - e.prog < L * .6) continue; const g = (o.prog - e.prog) % L; if (g > L - 48 || g < 0) return o; } return null; }
 export function yellowAhead(e, all, T) { for (const o of all) { if (o === e || o.gone || o.car.lane || o.car.v > 9 || o.fin) continue; let g = o.car.p.s - e.car.p.s; if (g < 0) g += T.len; if (g < 260 && Math.abs(o.car.p.d) < HW + 6) return o; } return null; }

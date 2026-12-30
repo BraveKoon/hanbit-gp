@@ -9,7 +9,7 @@ export class Debris {
   }
   // 부품 b(0,1 앞날개 2 뒷날개 3~6 바퀴)를 차에서 떼어 날린다
   part(v, c, b) {
-    const g = partGeo(b), wheel = b > 2, src = wheel ? v.wheels[b - 3].w : v.body, m = new THREE.Mesh(g, wheel ? v.wheels[b - 3].w.material : v.mat), o = new THREE.Group(), k = wheel ? new THREE.Vector3() : center(g); m.castShadow = true; m.position.copy(k).negate(); o.add(m); if (wheel) { const r = new THREE.Mesh(v.wheels[b - 3].r.geometry, v.wheels[b - 3].r.material); r.position.copy(v.wheels[b - 3].r.position); m.add(r); }
+    const g = partGeo(b, v), wheel = b > 2, src = wheel ? v.wheels[b - 3].w : v.body, m = new THREE.Mesh(g, wheel ? v.wheels[b - 3].w.material : v.mat), o = new THREE.Group(), k = wheel ? new THREE.Vector3() : center(g); m.castShadow = true; m.position.copy(k).negate(); o.add(m); if (wheel) { const r = new THREE.Mesh(v.wheels[b - 3].r.geometry, v.wheels[b - 3].r.material); r.position.copy(v.wheels[b - 3].r.position); m.add(r); }
     src.updateWorldMatrix(true, false); o.position.copy(k).applyMatrix4(src.matrixWorld); src.getWorldQuaternion(o.quaternion); this.scene.add(o); const w = c.worldV(), front = b < 2, j = front ? .95 : wheel ? .9 : .62, fx = front ? -Math.sin(c.psi) * 5 : 0, fz = front ? -Math.cos(c.psi) * 5 : 0; // 앞날개는 앞으로 솟구쳐서 뒤에서 봐도 보인다
     this.big.push({ o, wheel, r: wheel ? .376 : .10, v: new THREE.Vector3(w.x * j + fx + rnd(3), front ? 6 + Math.random() * 2.5 : wheel ? 3 + Math.random() * 3 : 2.5 + Math.random() * 3.5, w.z * j + fz + rnd(3)), w: wheel ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(rnd(9), rnd(7), rnd(9)), t: 26, q: {}, i: c.p.i }); if (this.big.length > 26) this.scene.remove(this.big.shift().o); this.shards(o.position, w, wheel ? 10 : 22);
   }

@@ -1,14 +1,12 @@
 // 플레이어 저장 데이터: 설정, 기록, 레벨, 크레딧, 퀘스트, 스토리 진행
-import { DAILY, FEATS, STEP } from './quests.js';
+import { DAILY, FEATS, STEP } from './quests.js'; import { trackDef } from './tracks.js';
 const KEY = 'hanbit-gp-1', KEY2 = 'hanbit-gp-2', AK = 'hanbit-gp-acct', LS = globalThis.localStorage, SS = globalThis.sessionStorage;
 const read = (k, box = LS) => { try { return JSON.parse(box?.getItem(k) || 'null'); } catch { return null; } };
 const OWN = ['gfx', 'vol', 'school']; // 기기마다 다른 설정이라 계정에 올리지 않는다
-// 첫 버전의 기록은 에이펙스 파크 기록으로 옮긴다
-const mig = (old) => { const o = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => ['hanbit:' + k, v])); return { best: o(old.best), bs: o(old.bs), ghost: old.ghost?.d ? { ['hanbit:' + old.ghost.cond]: { ...old.ghost, at: 0 } } : {} }; };
-const make = (p = {}, old = {}) => ({
+const make = (p = {}, old = {}) => { const n = {
   name: '', xp: 0, credits: 0, livery: 'team', owned: ['team'], story: { done: 0, trust: 0, seen: [] }, stats: {}, feats: {}, daily: null, ...p,
-  set: { track: 'melbourne', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || mig(old),
-});
+  set: { track: 'melbourne', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || { best: {}, bs: {}, ghost: {} },
+}; n.set.track = trackDef(n.set.track).id; return n; }; // 없어진 서킷을 골라 둔 기록은 첫 서킷으로
 // 로그인한 상태는 한 덩어리(AK)로 저장한다: 아이디, 접속 열쇠, 마지막으로 서버와 맞춘 상태(base), 기록(p)
 const box = [SS, LS].find((b) => read(AK, b)?.p), saved = box && read(AK, box);
 export const hooks = { save: null }, acct = { key: AK, cur: saved ? { id: saved.id, token: saved.token, keep: box === LS, base: saved.base } : null, drop() { acct.cur = null; for (const b of [SS, LS]) try { b?.removeItem(AK); } catch { /* 저장소 없음 */ } } };
@@ -41,12 +39,12 @@ export const LIVERIES = [
   { id: 'heat', name: '히트맵', cost: 1200, c1: '#ff5a1f', c2: '#3b0a57', c3: '#ffd23a', pat: 2, ui: '#ff7a3c' },
   { id: 'dancheong', name: '단청', cost: 1600, c1: '#0f6b5c', c2: '#b3261e', c3: '#f2b632', pat: 2, ui: '#27a58f' },
   { id: 'ink', name: '수묵', cost: 1600, c1: '#e9e6de', c2: '#1b1b1d', c3: '#b3261e', pat: 1, ui: '#e4dfd2' },
-  { id: 'night', name: '해무만 네온', level: 6, c1: '#12122b', c2: '#ff2d8a', c3: '#22e6ff', pat: 1, ui: '#ff4d9d' },
+  { id: 'night', name: '나이트 네온', level: 6, c1: '#12122b', c2: '#ff2d8a', c3: '#22e6ff', pat: 1, ui: '#ff4d9d' },
   { id: 'champ', name: '챔피언 화이트', story: 1, c1: '#f7f7f4', c2: '#c9a24a', c3: '#0d1f4d', pat: 0, ui: '#e9d9a8' },
 ];
 export function liveryState(l) { if (l.id === 'team' || profile.owned.includes(l.id)) return 'own'; if (l.level) return level().n >= l.level ? 'own' : 'lock'; if (l.story) return profile.story.done >= 8 ? 'own' : 'lock'; return profile.credits >= l.cost ? 'buy' : 'poor'; }
 export function buyLivery(id) { const l = LIVERIES.find((x) => x.id === id); if (!l || liveryState(l) !== 'buy') return false; profile.credits -= l.cost; profile.owned.push(id); saveProfile(); return true; }
-export function liveryOf(team, id, any) { const l = LIVERIES.find((x) => x.id === id); return !l || l.id === 'team' || (!any && liveryState(l) !== 'own') ? team : { ...team, c1: l.c1, c2: l.c2, c3: l.c3, pat: l.pat, ui: l.ui }; }
+export function liveryOf(team, id, any) { const l = LIVERIES.find((x) => x.id === id); return !l || l.id === 'team' || (!any && liveryState(l) !== 'own') ? team : { ...team, cus: true, c1: l.c1, c2: l.c2, c3: l.c3, pat: l.pat, ui: l.ui }; }
 
 // ---------- 퀘스트 ----------
 export const dayKey = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;

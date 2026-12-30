@@ -1,31 +1,11 @@
-// 서킷 데이터: 다각형 + 코너 반경 -> 부드러운 중심선, 고저차, 런오프, 연석, 레이싱 라인
+// 서킷 데이터: 저장된 중심선 -> 부드러운 중심선, 고저차, 런오프, 연석, 레이싱 라인
 import { TRACKS } from './tracks.js'; import { CIRCUITS } from './circuits.js';
 export const HW = 7; // 도로 반폭 (m)
 const lerp = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 
-function fillet(V) {
-  const out = [], n = V.length, apex = [];
-  for (let i = 0; i < n; i++) {
-    const [px, pz] = V[(i + n - 1) % n], [x, z, R] = V[i], [qx, qz] = V[(i + 1) % n];
-    let ax = px - x, az = pz - z, bx = qx - x, bz = qz - z;
-    const la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-    ax /= la; az /= la; bx /= lb; bz /= lb;
-    const ang = Math.acos(clamp(ax * bx + az * bz, -1, 1));
-    const t = R / Math.tan(ang / 2);
-    const sx = x + ax * t, sz = z + az * t, ex = x + bx * t, ez = z + bz * t;
-    let mx = ax + bx, mz = az + bz; const ml = Math.hypot(mx, mz); mx /= ml; mz /= ml;
-    const cd = R / Math.sin(ang / 2), cx = x + mx * cd, cz = z + mz * cd;
-    let a0 = Math.atan2(sz - cz, sx - cx), a1 = Math.atan2(ez - cz, ex - cx), da = a1 - a0;
-    while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-    const m = Math.max(4, Math.ceil(Math.abs(da) * R / 2));
-    for (let j = 0; j <= m; j++) { const a = a0 + da * j / m; out.push([cx + Math.cos(a) * R, cz + Math.sin(a) * R]); }
-    apex.push([cx - mx * R, cz - mz * R]);
-  }
-  return { pts: out, apex };
-}
-// 실제 서킷: 저장된 점을 구심 Catmull-Rom 곡선으로 잇는다
+// 저장된 점을 구심 Catmull-Rom 곡선으로 잇는다
 const unpack = (id) => CIRCUITS[id].pts ||= CIRCUITS[id].P.split(',').map((p) => p.split(' ').map((v) => parseInt(v, 36) / 5));
 function spline(P) {
   const n = P.length, out = [], h = (a, b) => Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1])) || 1e-3;
@@ -56,9 +36,8 @@ function blur(arr, r, it = 1) {
 }
 
 export function buildTrack(def = TRACKS[0]) {
-  const real = !def.V, f = real ? { pts: spline(unpack(def.id)) } : fillet(def.V);
-  let { pts, len } = resample(f.pts, real ? 7000 : 5400);
-  let X = blur(pts.map((p) => p[0]), real ? 3 : 7, 3), Z = blur(pts.map((p) => p[1]), real ? 3 : 7, 3);
+  const C = CIRCUITS[def.id]; let { pts, len } = resample(spline(unpack(def.id)), 7000);
+  let X = blur(pts.map((p) => p[0]), 3, 3), Z = blur(pts.map((p) => p[1]), 3, 3);
   const dense = Array.from(X, (x, i) => [x, Z[i]]);
   // 출발선이 s=0 이 되도록 회전
   let st = 0, bd = 1e9; dense.forEach((p, i) => { const d = Math.hypot(p[0] - 130, p[1]); if (d < bd) { bd = d; st = i; } });
@@ -82,12 +61,12 @@ export function buildTrack(def = TRACKS[0]) {
     y[i] = lerp(a[1], b[1], smooth((u - a[0]) / (e - a[0])));
   }
   // 나란히 붙은 구간끼리는 높이 차이를 옹벽으로 버틸 만큼만 남긴다
-  if (real) {
-    const X0 = CIRCUITS[def.id].cross, arc = (i, j) => { const g = Math.abs(i - j) % N; return Math.min(g, N - g) * ds; }, at = (i) => X0 && Math.min(arc(i, X0[0] * N), arc(i, X0[1] * N)) < 130, P = [];
+  {
+    const X0 = C.cross, arc = (i, j) => { const g = Math.abs(i - j) % N; return Math.min(g, N - g) * ds; }, at = (i) => X0 && Math.min(arc(i, X0[0] * N), arc(i, X0[1] * N)) < 130, P = [];
     for (let i = 0; i < N; i += 4) for (let j = i + 85; j < N; j += 4) { if (arc(i, j) < 170 || at(i) || at(j)) continue; const d = Math.hypot(x[i] - x[j], z[i] - z[j]); if (d < 80) P.push([i, j, Math.max(0, d - 30) * .65]); }
     for (let q = 0; q < 14 && P.length; q++) { const b = blur(y, 30, 2); y.set(b); const up = new Float64Array(N), n = new Float64Array(N); for (const [i, j, m] of P) { const e = y[i] - y[j], o = Math.abs(e) - m; if (o <= 0) continue; const v = Math.sign(e) * o * .5; for (let k = -2; k < 2; k++) { const a = (i + k + N) % N, c = (j + k + N) % N; up[a] -= v; n[a]++; up[c] += v; n[c]++; } } for (let i = 0; i < N; i++) if (n[i]) y[i] += up[i] / n[i]; }
   }
-  const ys = blur(y, real ? 24 : 45, 3); { const y0 = ys[0]; y.set(ys.map((v) => v - y0)); }
+  const ys = blur(y, 24, 3); { const y0 = ys[0]; y.set(ys.map((v) => v - y0)); }
   const bank = blur(Float64Array.from(k, (c) => clamp(c * 2.2, -.055, .055)), 12, 2);
   const grade = new Float64Array(N); for (let i = 0; i < N; i++) grade[i] = (y[(i + 1) % N] - y[(i + N - 1) % N]) / (2 * ds);
 
@@ -99,9 +78,9 @@ export function buildTrack(def = TRACKS[0]) {
   }
   for (let i = 0; i < N; i++) near[i] = near[i - i % 3];
   // 입체 교차: over는 다리 위 구간, under는 그 아래 구간
-  const X0 = real && CIRCUITS[def.id].cross, cross = X0 ? { under: Math.round(X0[0] * N), over: Math.round(X0[1] * N) } : null, arc = (i, j) => { const g = Math.abs(i - j) % N; return Math.min(g, N - g) * ds; };
+  const X0 = C.cross, cross = X0 ? { under: Math.round(X0[0] * N), over: Math.round(X0[1] * N) } : null, arc = (i, j) => { const g = Math.abs(i - j) % N; return Math.min(g, N - g) * ds; };
   if (cross) { cross.x = x[cross.over]; cross.z = z[cross.over]; for (let i = 0; i < N; i++) if (arc(i, cross.over) < 75 || arc(i, cross.under) < 75) near[i] = 1e9; }
-  const pit = pitOf({ N, ds, len, k, near }, real);
+  const pit = pitOf({ N, ds, len, k, near });
   // 피트 옆을 지나는 구간은 피트 건물까지 침범하지 않게 한다
   const pitGap = new Float64Array(N).fill(1e9), pitSide = new Int8Array(N);
   for (let r = pit.in0; r < pit.out1; r += 4) { const j = ((Math.round(r / ds) % N) + N) % N, need = r > pit.a - 6 && r < pit.b + 6 ? 28.5 + pit.depth + 1.5 : 25.5; for (let i = 0; i < N; i++) { const dx = x[j] - x[i], dz = z[j] - z[i], d = Math.hypot(dx, dz); if (d > 120 || arc(i, j) < 170 || (x[i] - x[j]) * tz[j] - (z[i] - z[j]) * tx[j] > 0) continue; if (d - need < pitGap[i]) { pitGap[i] = d - need; pitSide[i] = dx * tz[i] - dz * tx[i] > 0 ? 1 : -1; } } }
@@ -132,13 +111,12 @@ export function buildTrack(def = TRACKS[0]) {
     return { w: blur(w, 10, 2), type, kerb: blur(kerb, 3, 1) };
   };
   const L = side(1), R = side(-1);
-  const T = { def, near, N, ds, len, x, y, z, tx, tz, psi, k, bank, grade, L, R, cross, real, rot: real ? CIRCUITS[def.id].rot : 0 };
-  if (real) f.apex = apexes(T);
-  T.corners = f.apex.map((a, n) => { let b = 0, m = 1e9; for (let i = 0; i < N; i++) { const d = Math.hypot(x[i] - a[0], z[i] - a[1]); if (d < m) { m = d; b = i; } } return { i: b, s: b * ds, n }; }).sort((a, b) => a.s - b.s);
+  const T = { def, near, N, ds, len, x, y, z, tx, tz, psi, k, bank, grade, L, R, cross, real: true, rot: C.rot };
+  T.corners = apexes(T).map((a, n) => { let b = 0, m = 1e9; for (let i = 0; i < N; i++) { const d = Math.hypot(x[i] - a[0], z[i] - a[1]); if (d < m) { m = d; b = i; } } return { i: b, s: b * ds, n }; }).sort((a, b) => a.s - b.s);
   T.corners.forEach((c, i) => { c.num = i + 1; });
-  if (real) T.stands = standsAt(T);
+  T.stands = standsAt(T);
   T.sectors = [len * .335, len * .665];
-  T.drs = def.drs ? def.drs(T) : autoDrs(T); // {det 감지, on 시작, off 끝}
+  T.drs = autoDrs(T); // {det 감지, on 시작, off 끝}
 
   // 피트레인(오른쪽, d<0). 위치는 출발선 기준이라 앞쪽이 음수
   T.pit = pit;
@@ -182,15 +160,14 @@ export function buildTrack(def = TRACKS[0]) {
   T.line = racingLine(T);
   { let r = 0; while (r > -420 && Math.abs(k[(Math.round((r - 8) / ds) + N) % N]) < 1 / 260) r -= 4; T.runup = Math.min(420, Math.max(60, -r - 10)); } // 타임 트라이얼 출발 위치
   // 바다: 서킷 전체의 바깥쪽 반평면 x·a + z·b > D
-  if (def.sea !== undefined || !real && def.street) { const q = def.sea * Math.PI / 180, e = real ? [Math.sin(q), -Math.cos(q)] : [0, -1], c = Math.cos(T.rot), s = Math.sin(T.rot), a = real ? e[0] * c + e[1] * s : 0, b = real ? -e[0] * s + e[1] * c : -1; let D = -1e9; for (let i = 0; i < N; i++) D = Math.max(D, x[i] * a + z[i] * b); T.sea = { a, b, D: D + (def.shore ?? 75) }; }
+  if (def.sea !== undefined) { const q = def.sea * Math.PI / 180, e = [Math.sin(q), -Math.cos(q)], c = Math.cos(T.rot), s = Math.sin(T.rot), a = e[0] * c + e[1] * s, b = -e[0] * s + e[1] * c; let D = -1e9; for (let i = 0; i < N; i++) D = Math.max(D, x[i] * a + z[i] * b); T.sea = { a, b, D: D + (def.shore ?? 75) }; }
   return T;
 }
 
-// 피트레인 치수. 출발 직선이 짧은 실제 서킷은 그 길이에 맞춰 줄인다
+// 피트레인 치수. 출발 직선이 짧으면 그 길이에 맞춰 줄인다
 export const BOXES = 12;
-function pitOf({ N, ds, len, k, near }, real) {
+function pitOf({ N, ds, len, k, near }) {
   const P = (in0, ramp, a, g, b, out) => { const in1 = in0 + ramp, lim0 = in1 + a, b0 = lim0 + b, lim1 = b0 + g * (BOXES - 1) + b * .8, out0 = lim1 + 8; return { a: b0 - g / 2 - 3, b: b0 + g * (BOXES - .5) + 3, depth: 15.8, lead: 0, w0: lim0 + 2, wl: 10, w1: lim1 - 14, in0, in1, wall0: in1 - 14, lim0, lim1, out0, wall1: out0 + 14, out1: out0 + out, lane: -18.35, box: -24.1, inner: 15.2, b0, gap: g, boxS: (i) => b0 + g * i }; };
-  if (!real) return Object.assign(P(-480, 150, 60, 27.8, 77, 150), { w0: -232, lim1: 150, out0: 160, wall1: 175, out1: 310, wall0: -345 });
   const bad = (r) => { const i = ((Math.round(r / ds) % N) + N) % N; return Math.abs(k[i]) > 1 / 210 || near[i] < 47; }; let a = 0, b = 0; while (a > -560 && !bad(a - 4)) a -= 4; while (b < 380 && !bad(b + 4)) b += 4;
   // 차고 구간은 곧은 곳에, 진입로와 출구는 필요하면 코너에 걸친다
   const room = b - a, g = clamp((room - 210) / 14, 18, 26), core = 10 + 30 * 1.8 + g * 11, ramp = clamp((room - core) * .5 - 6, 84, 150), spare = Math.max(0, room - core - ramp * 2 - 8), s0 = room >= core + ramp * 2 ? a + spare * .45 : clamp(a + (room - core) * .5, -core + 30, -60) - ramp;
@@ -209,7 +186,7 @@ function standsAt(T) { const n = 7, out = []; for (let j = 0; j < n; j++) { cons
 function autoDrs(T) {
   const { N, k, ds, len } = T, run = []; let s0 = 0; while (Math.abs(k[s0]) < .0024) s0++;
   for (let i = 0; i < N;) { const a = s0 + i; if (Math.abs(k[a % N]) >= .0024) { i++; continue; } let b = a; while (b - s0 < N && Math.abs(k[b % N]) < .0024) b++; run.push([a, b]); i = b - s0; }
-  return run.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0])).slice(0, T.real ? 3 : 2).filter((r) => (r[1] - r[0]) * ds > (T.real ? 400 : 330)).map(([a, b]) => ({ det: (a * ds - 110 + len) % len, on: (a * ds + 85) % len, off: (b * ds - 130) % len }));
+  return run.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0])).slice(0, 3).filter((r) => (r[1] - r[0]) * ds > (400)).map(([a, b]) => ({ det: (a * ds - 110 + len) % len, on: (a * ds + 85) % len, off: (b * ds - 130) % len }));
 }
 
 // K1999 방식 최소 곡률 라인
@@ -243,7 +220,7 @@ function racingLine(T) {
 
 // 메뉴용 서킷 외곽선: SVG path, 길이(m), 코너 수
 export function outline(def) {
-  if (def.shape) return def.shape; const C = !def.V && CIRCUITS[def.id], rc = C && Math.cos(C.rot), rs = C && Math.sin(C.rot), pts = C ? spline(unpack(def.id)).filter((p, i) => i % 6 === 0).map(([x, z]) => [x * rc - z * rs, x * rs + z * rc]) : fillet(def.V).pts, n = pts.length; let len = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  pts.forEach((p, i) => { const q = pts[(i + 1) % n]; len += Math.hypot(q[0] - p[0], q[1] - p[1]); x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
-  return def.shape = { len: def.km ? def.km * 1000 : len, turns: def.turns || def.V.length, d: 'M' + pts.map((p) => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L') + 'Z', box: `${x0 - 70} ${z0 - 70} ${x1 - x0 + 140} ${z1 - z0 + 140}` };
+  if (def.shape) return def.shape; const C = CIRCUITS[def.id], rc = Math.cos(C.rot), rs = Math.sin(C.rot), pts = spline(unpack(def.id)).filter((p, i) => i % 6 === 0).map(([x, z]) => [x * rc - z * rs, x * rs + z * rc]); let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  pts.forEach((p) => { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); });
+  return def.shape = { len: def.km * 1000, turns: def.turns, d: 'M' + pts.map((p) => p[0].toFixed(0) + ' ' + p[1].toFixed(0)).join('L') + 'Z', box: `${x0 - 70} ${z0 - 70} ${x1 - x0 + 140} ${z1 - z0 + 140}` };
 }

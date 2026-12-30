@@ -1,10 +1,10 @@
-// 타이어 5종: 접지력, 수명, 예열, 노면 물기와의 궁합
+// 타이어 5종: 접지력, 수명, 예열 온도, 과열 온도, 노면 물기와의 궁합
 export const TYRES = [
-  { id: 'S', ko: '소프트', col: '#ff3b3f', mu: 1.020, life: .46, warm: 68 },
-  { id: 'M', ko: '미디엄', col: '#ffd23a', mu: 1.000, life: .70, warm: 75 },
-  { id: 'H', ko: '하드', col: '#f4f6f8', mu: .984, life: 1.02, warm: 81 },
-  { id: 'I', ko: '인터', col: '#2be07f', mu: 1.000, life: .85, warm: 52, rain: 1 },
-  { id: 'W', ko: '웨트', col: '#4f9dff', mu: 1.000, life: 1.0, warm: 42, rain: 1 },
+  { id: 'S', ko: '소프트', col: '#ff3b3f', mu: 1.020, life: .46, warm: 68, hot: 112 },
+  { id: 'M', ko: '미디엄', col: '#ffd23a', mu: 1.000, life: .70, warm: 75, hot: 120 },
+  { id: 'H', ko: '하드', col: '#f4f6f8', mu: .984, life: 1.02, warm: 81, hot: 129 },
+  { id: 'I', ko: '인터', col: '#2be07f', mu: 1.000, life: .85, warm: 52, hot: 104, rain: 1 },
+  { id: 'W', ko: '웨트', col: '#4f9dff', mu: 1.000, life: 1.0, warm: 42, hot: 96, rain: 1 },
 ];
 export const isRain = (t) => t > 2;
 // 노면 물기 0, .25, .5, .75, 1 에서의 접지력

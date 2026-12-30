@@ -1,0 +1,2 @@
+# 여러 서킷에서 duel.mjs를 함께 돌려 합친다: bash tools/duel.sh
+cd "$(dirname "$0")/.."; for t in ${TR:-monza silverstone monaco spa}; do for s in ${SD:-1 2}; do echo $t $s; done; done | xargs -P 6 -L 1 sh -c 'Q=1 timeout 100 node tools/duel.mjs $0 $1 ${SEC:-70}' | awk -F'|' '{k=$1;n[k]++;a[k]+=$2;if($3>am[k])am[k]=$3;b[k]+=$4;if($5>bm[k])bm[k]=$5;c[k]+=$6;if($7>cm[k])cm[k]=$7;h[k]+=$8;r[k]+=$9;q[k]+=$10}END{for(k in n)printf "%s (%d판): 내가 앞차를 %d회(최대 %d), 뒤차가 나를 %d회(최대 %d), 봇끼리 %d회(최대 %d), 까닭 없는 급제동 %.1f초, 내 리타이어 %d, 봇 리타이어 %d\n",k,n[k],a[k],am[k],b[k],bm[k],c[k],cm[k],h[k],r[k],q[k]}'

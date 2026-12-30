@@ -4,7 +4,7 @@ import { HW, clamp } from './track.js';
 import { TRACKS } from './tracks.js';
 import { TEAMS } from './teams.js';
 import { HostLink, joinLink } from './link.js';
-const VER = 5, MAX = 8, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const VER = 6, MAX = 8, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const STRIDE = 19, HEAD = 3, RATE = 10, FIELDS = [0, 8, 14, 22];
 const rid = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ABC[b % ABC.length]).join('');
 // 상대가 보낸 값은 믿지 않고 형식을 맞춘다
