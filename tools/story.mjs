@@ -1,5 +1,5 @@
 // 스토리 8장을 AI 대역으로 돌려 목표 달성 여부를 본다: node tools/story.mjs [장] [대역 실력]
-import { STORY } from '../src/story.js'; import { trackDef } from '../src/tracks.js'; import { TEAMS } from '../src/teams.js'; import { buildTrack } from '../src/track.js'; import { Car, speedSet, collide } from '../src/physics.js'; import { Driver } from '../src/ai.js'; import * as G from '../src/race.js';
+import { STORY } from '../src/story.js'; import { trackDef } from '../src/tracks.js'; import { STORY_TEAMS as TEAMS } from '../src/teams.js'; import { buildTrack } from '../src/track.js'; import { Car, speedSet, collide } from '../src/physics.js'; import { Driver } from '../src/ai.js'; import * as G from '../src/race.js';
 const only = +process.argv[2], sk = +(process.argv[3] || .92), LV = { easy: .87, normal: .925, pro: .985 }[process.argv[4] || 'normal'];
 STORY.forEach((c, n) => {
   if (only && n + 1 !== only) return; const r = c.race, T = buildTrack(trackDef(r.track)), wet = r.cond === 'rain' ? 1 : 0, pr = speedSet(T), R = G.makeRace(T, pr, r.laps, wet, { seed: 5, dur: r.laps * pr.lap * 1.12 }), drv = []; TEAMS.forEach((t, i) => t.d.forEach((d, j) => drv.push({ d, sk: t.pace * (1 - j * .003) * (1 - ((i * 7 + j * 5) % 6) * .0009) * (r.boost?.[d[1]] || 1) })));

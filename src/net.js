@@ -4,8 +4,8 @@ import { HW, clamp } from './track.js';
 import { TRACKS } from './tracks.js';
 import { TEAMS } from './teams.js';
 import { HostLink, joinLink } from './link.js';
-const VER = 4, MAX = 8, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export const STRIDE = 19, HEAD = 3, RATE = 10, FIELDS = [0, 8, 14, 20];
+const VER = 5, MAX = 8, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const STRIDE = 19, HEAD = 3, RATE = 10, FIELDS = [0, 8, 14, 22];
 const rid = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ABC[b % ABC.length]).join('');
 // 상대가 보낸 값은 믿지 않고 형식을 맞춘다
 const nick = (v, n = 12) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f<>&"'`]/g, '').trim().slice(0, n) : '') || '드라이버';
@@ -13,11 +13,11 @@ const int = (v, a, b, d = a) => (Number.isInteger(v) && v >= a && v <= b ? v : d
 const one = (v, L, d = L[0]) => (L.includes(v) ? v : d);
 const num = (v, a, b) => (Number.isFinite(v) ? clamp(v, a, b) : a);
 export const cleanRules = (r = {}) => ({ track: one(r.track, TRACKS.map((t) => t.id)), laps: one(r.laps, [2, 3, 5, 10, 15], 3), cond: one(r.cond, ['day', 'sunset', 'night', 'rain', 'mixed']), field: one(r.field, FIELDS, 14), ai: one(r.ai, ['easy', 'normal', 'pro'], 'normal') });
-const cleanPlayer = (p) => ({ pid: String(p?.pid || '').slice(0, 8), name: nick(p?.name), team: int(p?.team, 0, 9), host: !!p?.host, ping: int(p?.ping, 0, 5000) });
-const cleanGrid = (g) => (Array.isArray(g) ? g.slice(0, 20) : []).map((e) => ({ ti: int(e?.ti, 0, 9), name: nick(e?.name, 24), code: nick(e?.code, 3), num: int(e?.num, 0, 99), sk: num(e?.sk, .8, 1.1), pid: e?.pid ? String(e.pid).slice(0, 8) : null }));
+const cleanPlayer = (p) => ({ pid: String(p?.pid || '').slice(0, 8), name: nick(p?.name), team: int(p?.team, 0, TEAMS.length - 1), host: !!p?.host, ping: int(p?.ping, 0, 5000) });
+const cleanGrid = (g) => (Array.isArray(g) ? g.slice(0, 22) : []).map((e) => ({ ti: int(e?.ti, 0, TEAMS.length - 1), name: nick(e?.name, 24), code: nick(e?.code, 3), num: int(e?.num, 0, 99), sk: num(e?.sk, .8, 1.1), pid: e?.pid ? String(e.pid).slice(0, 8) : null }));
 
 export class Net {
-  constructor(me) { this.me = { name: nick(me.name), team: int(me.team, 0, 9) }; this.players = []; this.conns = new Map(); this.rules = cleanRules(); this.seq = 0; this.stage = 'idle'; this.lag = 0; }
+  constructor(me) { this.me = { name: nick(me.name), team: int(me.team, 0, TEAMS.length - 1) }; this.players = []; this.conns = new Map(); this.rules = cleanRules(); this.seq = 0; this.stage = 'idle'; this.lag = 0; }
   // ----- 방장 -----
   async create(code = rid(5), pub = false) {
     this.link = new HostLink(code, (c) => this.accept(c), () => this.lost()); await this.link.open(); this.host = true; this.code = code; this.pub = pub; this.pid = 'H' + rid(4); this.players = [{ ...this.me, pid: this.pid, host: true, ping: 0 }]; this.stage = 'lobby';
@@ -26,10 +26,10 @@ export class Net {
   accept(c) {
     let pid = null; c.on('data', (d) => {
       if (d instanceof ArrayBuffer) { if (pid) this.fromClient(pid, d); return; } const m = parse(d); if (!m) return;
-      if (m.k === 'hi' && !pid) { const why = m.v !== VER ? 'ver' : this.players.length >= MAX ? 'full' : this.stage !== 'lobby' ? 'busy' : ''; if (why) { c.send(JSON.stringify({ k: 'no', why })); setTimeout(() => c.close(), 400); return; } pid = 'P' + rid(4); this.conns.set(pid, { c, seen: performance.now(), lag: .05 }); this.players.push({ pid, name: nick(m.name), team: int(m.team, 0, 9), host: false, ping: 0 }); c.send(JSON.stringify({ k: 'ok', pid, code: this.code, pub: this.pub })); this.room(); return; }
+      if (m.k === 'hi' && !pid) { const why = m.v !== VER ? 'ver' : this.players.length >= MAX ? 'full' : this.stage !== 'lobby' ? 'busy' : ''; if (why) { c.send(JSON.stringify({ k: 'no', why })); setTimeout(() => c.close(), 400); return; } pid = 'P' + rid(4); this.conns.set(pid, { c, seen: performance.now(), lag: .05 }); this.players.push({ pid, name: nick(m.name), team: int(m.team, 0, TEAMS.length - 1), host: false, ping: 0 }); c.send(JSON.stringify({ k: 'ok', pid, code: this.code, pub: this.pub })); this.room(); return; }
       const q = this.conns.get(pid); if (!q) return; q.seen = performance.now();
       if (m.k === 'pong') { const r = performance.now() - num(m.t, 0, 1e12); q.lag = clamp(r / 2000, 0, .4); const p = this.players.find((x) => x.pid === pid); if (p) p.ping = Math.round(clamp(r, 0, 5000)); }
-      else if (m.k === 'team') { const p = this.players.find((x) => x.pid === pid); if (p) p.team = int(m.team, 0, 9); this.room(); }
+      else if (m.k === 'team') { const p = this.players.find((x) => x.pid === pid); if (p) p.team = int(m.team, 0, TEAMS.length - 1); this.room(); }
       else if (m.k === 'ready' && m.seq === this.seq) { q.ready = true; this.tryGo(); }
       else if (m.k === 'fin') { const i = this.grid?.findIndex((g) => g.pid === pid) ?? -1; if (i >= 0) this.relayFin(i, num(m.t, 0, 1e5), num(m.b, 0, 1e4), int(m.p, 0, 600, 0), int(m.l, 0, 99)); }
     });
@@ -74,7 +74,7 @@ export class Net {
   close() { this.stage = 'closed'; clearInterval(this.beat); clearTimeout(this.goT); this.link?.close(); this.up?.close(); }
 }
 const parse = (d) => { if (typeof d !== 'string' || d.length > 20000) return null; try { const m = JSON.parse(d); return m && typeof m === 'object' ? m : null; } catch { return null; } };
-const floats = (b) => { if (b.byteLength % 4 || b.byteLength > 4 * (HEAD + 20 * STRIDE)) return null; const a = new Float32Array(b); for (const v of a) if (!Number.isFinite(v)) return null; return a[0] === 1 ? a : null; };
+const floats = (b) => { if (b.byteLength % 4 || b.byteLength > 4 * (HEAD + 22 * STRIDE)) return null; const a = new Float32Array(b); for (const v of a) if (!Number.isFinite(v)) return null; return a[0] === 1 ? a : null; };
 
 // 아무나 들어오는 공개 방: 정해진 이름 몇 개를 차례로 두드려 보고, 비어 있으면 그 이름으로 방을 연다
 export async function quickMatch(me) {

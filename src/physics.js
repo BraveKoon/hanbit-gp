@@ -138,7 +138,7 @@ const OFF = [1.75, 0, -1.7], RAD = .98;
 export const last = { im: 0, a: 0, b: 0, da: false, db: false }; // 마지막 충돌: 세기, 각 차의 닿은 곳(앞+), 새로 부서졌는지
 const broken = (c) => c.off * 64 + (c.dead ? 32 : 0) + c.flat[0] + c.flat[1] + c.flat[2] + c.flat[3];
 export function collide(A, B) {
-  const dx = B.x - A.x, dz = B.z - A.z; if (dx * dx + dz * dz > 34) return 0; let best = 0, bx, bz, ra, rb;
+  const dx = B.x - A.x, dz = B.z - A.z; if (dx * dx + dz * dz > 34 || (A.T.cross && Math.abs(A.p.s - B.p.s) > 200 && Math.abs(A.p.s - B.p.s) < A.T.len - 200)) return 0; /* 다리 위아래는 부딪히지 않는다 */ let best = 0, bx, bz, ra, rb;
   const as = Math.sin(A.psi), ac = Math.cos(A.psi), bs = Math.sin(B.psi), bc = Math.cos(B.psi);
   for (const i of OFF) for (const j of OFF) { const ex = B.x - bs * j - A.x + as * i, ez = B.z - bc * j - A.z + ac * i, d = Math.hypot(ex, ez), o = 2 * RAD - d; if (o > best) { best = o; bx = ex / (d || 1); bz = ez / (d || 1); ra = i; rb = j; } }
   if (best <= 0) return 0;

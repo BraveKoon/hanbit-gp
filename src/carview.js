@@ -5,8 +5,9 @@ import { MeshoptSimplifier as MS } from 'three/addons/libs/meshopt_simplifier.mo
 import { clamp } from './track.js';
 import { ctex } from './tex.js';
 import { TYRES } from './tyres.js';
+import { LOGOS } from './logos.js'; import { SPON } from './sponsors.js';
 // 재질 이름 -> [색, 거칠기, 금속성, id]. 꼭짓점 aM의 셋째 칸에는 id에서 구운 그늘(최대 .45)을 뺀 값이 들어간다
-const MT = { paint: ['#fff', .34, .25, 0], accent: ['#fff', .34, .25, 1], carbon: ['#17181a', .42, .35, 2], dark: ['#050505', .95, 0, 3], metal: ['#8a817a', .32, 1, 3], halo: ['#101113', .4, .4, 2], suit: ['#1a1c22', .9, 0, 3], accent2: ['#e8b90c', .5, 0, 3], mirror: ['#aeb8c2', .06, 1, 3], visor: ['#0a0d14', .06, .9, 3], helmet: ['#fff', .22, .1, 4], rainlight: ['#400', .5, 0, 5], tyre: ['#0d0d0d', .86, 0, 6], ring: ['#000', .8, 0, 3], tint: ['#fff', .5, .35, 3], rim: ['#6d7076', .34, .8, 3], hub: ['#b9bcc2', .3, 1, 3] };
+const MT = { paint: ['#fff', .34, .25, 0], accent: ['#fff', .34, .25, 1], carbon: ['#17181a', .42, .35, 2], dark: ['#050505', .95, 0, 3], metal: ['#8a817a', .32, 1, 3], halo: ['#101113', .4, .4, 2], suit: ['#1a1c22', .9, 0, 3], accent2: ['#e8b90c', .5, 0, 3], mirror: ['#aeb8c2', .06, 1, 3], visor: ['#0a0d14', .06, .9, 3], helmet: ['#fff', .22, .1, 4], rainlight: ['#400', .5, 0, 5], tyre: ['#0d0d0d', .86, 0, 6], ring: ['#000', .8, 0, 3], tint: ['#fff', .5, .35, 3], rim: ['#101114', .24, .6, 3], hub: ['#b0b3b8', .32, 1, 3], nut: ['#b8231f', .3, .85, 3], drum: ['#26272b', .5, .35, 3] };
 let G = null;
 const FLAP = [1.023, 2.42], OPEN = .62, WR = .376, WX = [.822, .781]; // DRS 플랩: 뒤쪽 위 모서리를 축으로 앞쪽이 들려 틈이 열린다
 // 같은 꼭짓점을 합쳐 색인을 만든다. soft면 각진 곳의 법선도 하나로 합쳐 더 많이 줄일 수 있게 한다. cell을 주면 그 크기 격자로 뭉쳐 멀리서 쓸 가벼운 모양을 만든다
@@ -43,33 +44,66 @@ export async function loadCar() {
   G.crash = take(a.scene, (n) => [...RW, 'flap'].includes(n));
   for (const k of ['core', 'driver', 'flap', 'steer', 'wf', 'wr', 'crash']) G[k] = weld(G[k]); G.part = G.part.map((g) => weld(g)); await MS.ready; G.mid = { core: thin(G.core, .19, .012), part: G.part.map((g) => thin(g, .24, .01)), driver: thin(G.driver, .35, .02), wf: thin(G.wf, .28, .02), wr: thin(G.wr, .28, .02) };
   { const mv = (g, x, y, z, turn) => { g = g.clone(); if (turn) g.rotateY(Math.PI); g.translate(x, y, z); return g; }, M = G.mid, few = (g, k, e) => thin(weld(g.toNonIndexed(), 0, true), k, e), wf = few(M.wf, .30, .05), wr = few(M.wr, .30, .05), far = { core: few(M.core, .2, .05), drv: few(M.driver, .5, .05), part: M.part.map((g) => few(g, .45, .04)), wheel: [mv(wf, -WX[0], WR, -1.8, 1), mv(wf, WX[0], WR, -1.8), mv(wr, -WX[1], WR, 1.8, 1), mv(wr, WX[1], WR, 1.8)], flap: few(mv(G.flap, 0, FLAP[0], FLAP[1]), .3, .03) }, w = (g) => weld(g.toNonIndexed(), .13); G.lods = {}; G.far = { 1: far, 2: { core: w(far.core), drv: w(far.drv), part: far.part.map(w), wheel: far.wheel.map(w), flap: w(far.flap) } }; }
-  const side = (col, word) => ctex(512, 512, (g, w) => { g.clearRect(0, 0, w, w); g.translate(w / 2, w / 2); const R = w / 2, ring = (r, l, c) => { g.strokeStyle = c; g.lineWidth = l; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }; for (const o of [0, Math.PI]) { g.strokeStyle = col; g.lineWidth = 22; g.beginPath(); g.arc(0, 0, R * .81, o - .98, o + .98); g.stroke(); g.fillStyle = '#e9e9e6'; g.font = '800 40px "Saira Condensed",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < word.length; i++) { g.save(); g.rotate(o + (i - (word.length - 1) / 2) * .125); g.fillText(word[i], 0, -R * .81); g.restore(); } } ring(R * .97, 2, 'rgba(120,120,120,.35)'); ring(R * .70, 2, 'rgba(120,120,120,.3)'); });
+  // 타이어 옆면: 2026 피렐리 공식 사진의 배치. 위에 PIRELLI, 아래에 P ZERO(비 타이어는 CINTURATO), 양옆에 체커 깃발이 초승달로 이어지는 띠
+  const side = (col, rain) => { const S = CarView.lite ? 512 : 1024; return ctex(S, S, (g, w) => { g.clearRect(0, 0, w, w); g.translate(w / 2, w / 2); g.scale(w / .724, w / .724); g.fillStyle = g.strokeStyle = col; // 여기부터 단위는 m
+    const cell = (a0, a1, r0, r1, k, q = -k) => { g.beginPath(); g.arc(0, 0, r1, a0 + k, a1 + k, a1 < a0); g.arc(0, 0, r0, a1 + q, a0 + q, a1 > a0); g.closePath(); g.fill(); };
+    for (const o of [-2.304, .532]) { const D = -.078, R0 = .279, H = .0172; for (let c = 0; c < 7; c++) for (let r = 0; r < 3; r++) if (c && (c + r) % 2 === 0 && !(c > 4 && r === 0)) cell(o + c * D, o + (c + 1) * D, R0 + r * H, R0 + (r + 1) * H, .055 * (r - .5), .055 * (r - 1.5)); for (let i = 0; i < 6; i++) { const a = o + 7.3 * D - i * .125, k = 1 - i / 7; cell(a, a - .055 * (.6 + .4 * k), R0 + .010 + .005 * i, R0 + .010 + .005 * i + .017 * k, .008); }
+      g.beginPath(); for (let i = 0; i <= 30; i++) { const a = o + 5 * D - i / 30 * 1.06, r = R0 + 3 * H - .002 * (i / 30) ** 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } for (let i = 30; i >= 0; i--) { const a = o + 5 * D - i / 30 * 1.06, r = R0 + 3 * H - .002 * (i / 30) ** 2 - .0165 * (1 - i / 30) ** .8; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); }
+    { const z = .212 / 647, P = SPON.pirelli.p; g.save(); g.translate(0, -.287); g.scale(z, z); g.translate(-405.5, -106.5); P.forEach(([d, q, m], i) => { if (!i) return; g.save(); if (m) g.transform(...m); g.fillStyle = q === '#fee102' ? '#0e0e0e' : col; g.fill(new Path2D(d)); g.restore(); }); g.restore(); }
+    if (rain) { g.font = `800 48px ${F}`; g.textAlign = 'center'; g.textBaseline = 'middle'; [...'CINTURATO'].forEach((q, i) => { g.save(); g.rotate(Math.PI + (i - 4) * .125); g.translate(0, -.303); g.transform(1.25, 0, -.28, 1, 0, 0); g.scale(.00092, .00092); g.fillText(q, 0, 0); g.restore(); }); }
+    else { const B = 'M.05 1V.6H.95Q1.3 .6 1.3 .3T.95 0H.1', A = { P: B, Z: 'M0 0H1.35L.05 1H1.4', E: 'M1.3 0H.05V1H1.3M.05 .5H1.15', R: B + 'M.7 .6L1.25 1', O: 'M.35 0H1Q1.35 0 1.35 .3V.7Q1.35 1 1 1H.35Q0 1 0 .7V.3Q0 0 .35 0Z' }; g.lineJoin = 'miter'; [['P', -2.15], ['Z', -.72], ['E', .24], ['R', 1.2], ['O', 2.16]].forEach(([q, i]) => { g.save(); g.rotate(Math.PI + i * .232); g.translate(0, -.307); g.transform(1, 0, -.32, 1, 0, 0); g.scale(.029, .029); g.translate(-.67, -.5); g.lineWidth = .31; g.stroke(new Path2D(A[q])); g.restore(); }); }
+    g.lineWidth = .0012; for (const [r, a] of [[.352, .35], [.256, .3]]) { g.strokeStyle = `rgba(120,120,120,${a})`; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); } }); };
   for (const g of Object.values(G.ring)) { const p = g.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = .5 - p.getZ(i) / .724; uv[i * 2 + 1] = .5 + p.getY(i) / .724; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.deleteAttribute('aC'); g.deleteAttribute('aM'); }
-  G.ringMat = TYRES.map((t) => new THREE.MeshStandardMaterial({ map: side(t.col, ['SOFT', 'MEDIUM', 'HARD', 'INTER', 'WET'][TYRES.indexOf(t)]), transparent: true, roughness: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  G.ringMat = TYRES.map((t) => new THREE.MeshStandardMaterial({ map: side(t.col, t.rain), transparent: true, roughness: .8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
   G.blob = new THREE.PlaneGeometry(2.5, 6.4); G.blob.rotateX(-Math.PI / 2); G.blobMat = new THREE.MeshBasicMaterial({ map: ctex(128, 256, (g, w, h) => { g.clearRect(0, 0, w, h); g.filter = 'blur(13px)'; g.fillStyle = 'rgba(0,0,0,.80)'; g.fillRect(24, 30, w - 48, h - 60); }), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
-  G.wheelMat = carMat(null);
+  G.wheelMat = carMat(null); G.wheelMatR = carMat(null); G.wheelMatR.userData.u.rb.value = 1; // R: 맥라렌의 무지갯빛 휠 테두리
   { const p = G.steer.attributes.position, uv = new Float32Array(p.count * 2); for (let i = 0; i < p.count; i++) { uv[i * 2] = .5 + p.getX(i) / .3044; uv[i * 2 + 1] = .5 + (p.getY(i) + .0397) / .1884; } G.steer.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); const t = await new THREE.TextureLoader().loadAsync(base + 'models/steering.png'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; G.steerMat = new THREE.MeshStandardMaterial({ map: t, roughness: .55, metalness: .1 }); }
   return G;
 }
+const PATHS = new Map(), gray = (c) => { const q = new THREE.Color(c); return Math.max(q.r, q.g, q.b) - Math.min(q.r, q.g, q.b) < .05; }, ink4 = (c) => (lum(c) > .35 ? '#10141c' : '#ffffff'), on = (l, c) => { const a = lum(l || c) + .05, b = lum(c) + .05; return Math.max(a / b, b / a) > 2 ? l : ink4(c); }, lum = (c) => { const q = new THREE.Color(c); return q.r * .3 + q.g * .6 + q.b * .1; };
+// 로고 한 조각을 가운데가 (x, y)인 자리에 높이 h, 너비 w를 넘지 않게 그린다. sq는 가로로 늘어나는 자리에서 미리 눌러 두는 비율
+function logo(g, L, x, y, w, h, col, sq = 1) {
+  const k = Math.min(w / sq / L.b[2], h / L.b[3]); let p = PATHS.get(L); if (!p) PATHS.set(L, p = new Path2D(L.d)); g.save(); g.translate(x, y); g.scale(k * sq, k); g.translate(-L.b[0] - L.b[2] / 2, -L.b[1] - L.b[3] / 2); g.beginPath(); g.rect(...L.b); g.clip(); if (L.m) g.transform(...L.m); g.fillStyle = col; g.fill(p, L.eo ? 'evenodd' : 'nonzero'); g.restore(); return k * sq * L.b[2];
+}
+// 스폰서 로고. key는 'visa', 색을 정해 둔 'visa#1434cb', 글자만 쓰는 't:TWG AI' 꼴. 바탕 bg와 비슷해서 안 보이는 조각은 흰색이나 검은색으로 바꾼다
+const F = '"Saira Condensed",Arial', asp = (k) => { const S = SPON[k.split('#')[0]]; return S ? S.b[2] / S.b[3] : (k.length - 2) * .46; };
+function spon(g, key, x, y, w, h, bg, sq = 1) {
+  const [k, fc] = key.split('#'), S = SPON[k], lb = lum(bg) + .05, la = fc ? lum('#' + fc) + .05 : lb, c = Math.max(la / lb, lb / la) > 1.8 ? fc : '', ink = c ? '#' + c : ink4(bg); if (!S) { g.save(); g.translate(x, y); g.scale(sq, 1); g.font = `800 ${h * 1.3}px ${F}`; g.fillStyle = ink; g.fillText(k.slice(2), 0, h * .06, w / sq); g.restore(); return; }
+  const z = Math.min(w / sq / S.b[2], h / S.b[3]); g.save(); g.translate(x, y); g.scale(z * sq, z); g.translate(-S.b[0] - S.b[2] / 2, -S.b[1] - S.b[3] / 2);
+  for (const [d, col, m, eo, keep] of S.p) { let p = PATHS.get(d); if (!p) PATHS.set(d, p = new Path2D(d)); const a = col ? lum(col) + .05 : 0; g.save(); if (m) g.transform(...m); g.fillStyle = S.full || keep ? col : fc || !col || Math.max(a / lb, lb / a) < 3 ? ink : col; g.fill(p, eo ? 'evenodd' : 'nonzero'); g.restore(); } g.restore();
+}
+// 여러 로고를 넓이가 비슷해 보이게 맞춰 한 줄로 늘어놓는다
+function spons(g, L, x, y, w, h, bg, sq = 1) { const H = L.map((k) => h * clamp((3 / asp(k)) ** .4, .45, 1)), W = L.map((k, i) => H[i] * asp(k) * sq), gap = h * .4 * sq, s = Math.min(1, w / (W.reduce((a, b) => a + b, 0) + gap * (L.length - 1))); let X = x - (W.reduce((a, b) => a + b, 0) + gap * (L.length - 1)) * s / 2; L.forEach((k, i) => { spon(g, k, X + W[i] * s / 2, y, W[i] * s, H[i] * s, bg, sq); X += (W[i] + gap) * s; }); }
+// 노란 방패 위의 검은 말
+function shield(g, L, x, y, h, sq = 1) {
+  const w = h * .76; g.save(); g.translate(x, y); g.scale(sq, 1); g.beginPath(); g.moveTo(-w / 2, -h / 2); g.lineTo(w / 2, -h / 2); g.bezierCurveTo(w * .52, h * .12, w * .34, h * .36, 0, h / 2); g.bezierCurveTo(-w * .34, h * .36, -w * .52, h * .12, -w / 2, -h / 2); g.clip(); g.fillStyle = '#ffdf1b'; g.fillRect(-w, -h, w * 2, h * 2); ['#0a8f3c', '#fff', '#d3121c'].forEach((c, i) => { g.fillStyle = c; g.fillRect(-w / 2 + i * w / 3, -h / 2, w / 3 + 1, h * .07); }); g.restore(); logo(g, L, x, y - h * .02, w, h * .68, '#0b0b0b', sq); return w * sq;
+}
 function decals(t, num, code, S = 1024) {
-  return ctex(S, S, (g, w) => { g.clearRect(0, 0, w, w); g.scale(S / 1024, S / 1024); const lum = (c) => { const q = new THREE.Color(c); return q.r * .3 + q.g * .6 + q.b * .1; }, ink = lum(t.c1) > .35 ? '#10141c' : '#ffffff', F = '"Saira Condensed",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.fillStyle = ink; g.font = `800 ${t.sp.length > 6 ? 190 : 230}px ${F}`; g.fillText(t.sp, 512, 140); // 사이드포드 (v .75~1)
-    g.font = `800 250px ${F}`; g.fillStyle = t.c3; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 16; g.strokeText(num, 250, 395); g.fillText(num, 250, 395); g.fillStyle = '#fff'; g.font = `800 120px ${F}`; g.fillText(code, 600, 395); g.font = `700 54px ${F}`; g.fillText('DURU TYRES', 868, 395); // 엔진 커버 (v .5~.75)
-    g.font = `800 330px ${F}`; g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 22; g.strokeText(num, 256, 780); g.fillText(num, 256, 780); // 노즈
-    g.fillStyle = ink; g.font = `800 150px ${F}`; g.fillText(t.sp, 768, 640); // 리어윙
+  return ctex(S, S, (g, w) => { g.clearRect(0, 0, w, w); g.scale(S / 1024, S / 1024); const ink = ink4(t.c1), P = t.sps || {}, Q = LOGOS[t.id], mc = on(t.lc, t.c1), tx = Q && t.lc && gray(t.lc) ? mc : ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const mark = (x, y, w, h, c = mc, sq = 1) => (t.id === 'FER' ? shield(g, Q.mark, x, y, h, sq) : logo(g, Q.mark || Q.word, x, y, w, h, c, sq));
+    if (!Q) { g.fillStyle = ink; g.font = `800 ${t.sp.length > 6 ? 190 : 230}px ${F}`; g.fillText(t.sp, 512, 140); } // 사이드포드 (v .75~1)
+    else if (P.side) spons(g, P.side, 540, 124, 760, 170, t.c1);
+    else if (Q.solo || !Q.mark) logo(g, Q.word, 540, 122, 800, 172, mc);
+    else { const M = Q.mark, mw = t.id === 'FER' ? 146 : Math.min(330, 180 * M.b[2] / M.b[3]); g.font = `800 176px ${F}`; const tw = Q.word ? 470 : Math.min(560, g.measureText(t.box).width), x0 = 512 - (mw + 44 + tw) / 2; mark(x0 + mw / 2, 134, mw, 192); const x = x0 + mw + 44 + tw / 2; if (Q.word) logo(g, Q.word, x, 136, tw, 120, tx); else { g.fillStyle = tx; g.fillText(t.box, x, 142, tw); } }
+    g.font = `800 250px ${F}`; g.fillStyle = t.c3; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 16; const nx = Q ? 320 : 250; g.strokeText(num, nx, 395); g.fillText(num, nx, 395); if (Q) mark(660, 396, Q.mark ? 250 : 340, 150); else { g.fillStyle = '#fff'; g.font = `800 120px ${F}`; g.fillText(code, 560, 395); spon(g, 'pirelli', 800, 397, 190, 56, t.c1); } // 엔진 커버 (v .5~.75)
+    g.save(); g.translate(256, 640); g.scale(1, .566); g.font = `800 330px ${F}`; const nc = ink4(t.pat === 2 ? t.c2 : t.c1); g.fillStyle = nc; g.strokeStyle = nc === '#ffffff' ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.7)'; g.lineWidth = 22; g.strokeText(num, 0, 0); g.fillText(num, 0, 0); g.restore(); // 노즈. 가로 1587px/m, 세로 696px/m
+    if (Q) { const base = t.pat === 1 ? t.c1 : t.c2; mark(256, 866, t.pat === 2 ? 165 : 270, 105, on(t.lc, base), 2.28); if (P.nose) spons(g, P.nose, 256, 764, t.pat === 2 ? 150 : 250, 54, base, 2.28); }
+    // 바지보드, 노즈 옆, 앞날개 끝판, 뒷날개 끝판: 256×112 네 칸. 셰이더의 자리와 짝이 맞아야 한다
+    for (const [L, x, y, sq, bg] of [[P.bb, 640, 856, 1.35, t.c1], [P.ns, 896, 856, .51, t.c1], [P.fe, 640, 968, .83, t.pat ? t.c1 : t.c2], [P.re, 896, 968, .70, t.c2]]) if (L) spons(g, L, x, y, 214, 76, bg, sq); if (!Q) { spon(g, 'pirelli', 640, 968, 190, 60, t.pat ? t.c1 : t.c2, .83); spon(g, 't:' + t.sp, 640, 856, 200, 60, t.c1, 1.35); spon(g, 't:' + t.sp, 896, 856, 200, 60, t.c1, .51); spon(g, 't:' + t.box, 896, 968, 200, 60, t.c2, .70); }
+    if (P.rw) spons(g, P.rw, 768, 640, 420, 150, t.c1, .5); else if (Q?.word) logo(g, Q.word, 768, 640, 420, 150, mc, .5); else { g.fillStyle = tx; g.font = `800 150px ${F}`; if (Q) { g.save(); g.translate(768, 640); g.scale(.62, 1); g.fillText(t.box, 0, 0, 690); g.restore(); } else g.fillText(t.sp, 768, 640); } // 리어윙. 가로가 2.8배로 늘어난다
   });
 }
 // share를 주면 색과 데칼을 나눠 쓰는 먼 차용 재질(코팅 반사 없음)
 export function carMat(t, num, code, share, S) {
-  const C = (c) => new THREE.Color(c || '#000'), u = share || { c1: { value: C(t?.c1) }, c2: { value: C(t?.c2) }, c3: { value: C(t?.c3) }, pat: { value: t?.pat ?? 0 }, dec: { value: t ? decals(t, num, code, S) : null }, uRain: { value: 0 }, uDirt: { value: 0 } };
+  const C = (c) => new THREE.Color(c || '#000'), u = share || { c1: { value: C(t?.c1) }, c2: { value: C(t?.c2) }, c3: { value: C(t?.c3) }, pat: { value: t?.pat ?? 0 }, dec: { value: t ? decals(t, num, code, S) : null }, uRain: { value: 0 }, uDirt: { value: 0 }, rb: { value: 0 } };
   const live = !!t, gloss = live && !share, m = gloss ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, clearcoat: 1, clearcoatRoughness: .06, roughness: .4, metalness: .2 }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .4, metalness: .2 }); m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aC,aM;varying vec3 vC,vM,vO,vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvC=aC;vM=aM;vO=position;vNo=normal;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vC,vM,vO,vNo;uniform vec3 c1,c2,c3;uniform float pat,uRain,uDirt;uniform sampler2D dec;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aC,aM;centroid varying vec3 vC,vM;varying vec3 vO,vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvC=aC;vM=aM;vO=position;vNo=normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n/* 면 밖으로 넘친 값 때문에 재질 번호가 바뀌어 점이 튀지 않게 centroid */centroid varying vec3 vC,vM;varying vec3 vO,vNo;uniform vec3 c1,c2,c3;uniform float pat,uRain,uDirt,rb;uniform sampler2D dec;
 float aa(float x){float w=fwidth(x)*.7+1e-4;return smoothstep(-w,w,x);}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n{vec3 c=vC;float id=floor(vM.z+.5);${live ? `
-if(id<1.5){vec3 p=vO;float x=abs(p.x);float a,b;
+if(id<1.5){vec3 p=vO;float x=abs(p.x);float a,b;if(p.z<-1.9&&x>.62&&p.y>.38)id=0.;
 if(pat<.5){float q=p.y-.34-.30*(p.z-.55)*step(-9.,p.z)+(x-.3)*.18;a=aa(-q+smoothstep(.2,2.4,p.z)*.42-.04);b=aa(.018-abs(-q+smoothstep(.2,2.4,p.z)*.42-.055));if(p.z<-1.35){a=aa(-p.z-2.18);b=aa(.012-abs(-p.z-2.17));}}
 else if(pat<1.5){float q=.275+.035*p.z-p.y+.10*smoothstep(-.6,-2.5,p.z)*-1.;a=aa(q);b=aa(.011-abs(q));if(p.y>.62&&p.z>.2){a=aa(p.z-1.05-(p.y-.6)*.9);b=aa(.014-abs(p.z-1.05-(p.y-.6)*.9));}}
 else{float wd=.055+.05*smoothstep(-2.4,.2,p.z);a=aa(wd-x)*step(.12,vNo.y);b=aa(.013-abs(x-wd-.022))*step(.12,vNo.y);if(x>.36){float q=p.z*.8-p.y*1.3-.02;a=aa(q-.55);b=max(aa(.022-abs(q-.50)),aa(.012-abs(q-.42)));}}
@@ -77,10 +111,17 @@ c=mix(c1,c2,a);c=mix(c,c3,b);if(id>.5){c=mix(c2,c3,aa(.02-abs(p.y-.80))*step(1.9
 if(id<.5&&p.y<.06&&p.z>-.30&&p.z<.06&&x<.62)c=c1;float sx=sign(p.x);vec3 N=normalize(vNo);vec4 t=vec4(0.);
 if(id<.5&&abs(N.x)>.42){if(x>.42&&p.z>-.40&&p.z<.50&&p.y<.70){vec2 q=vec2((p.z+.40)/.90,(p.y-.505+.17*(p.z-.05))/.225+.5);if(sx>0.)q.x=1.-q.x;if(q.y>0.&&q.y<1.)t=texture2D(dec,vec2(q.x,.75+q.y*.25));}
 else if(x<.27&&p.z>.24&&p.z<1.26&&p.y>.6){float yy=.885-.07*smoothstep(.4,1.3,p.z);vec2 q=vec2((p.z-.24)/1.02,(p.y-yy)/.24+.5);if(sx>0.)q.x=1.-q.x;if(q.y>0.&&q.y<1.)t=texture2D(dec,vec2(q.x,.5+q.y*.25));}}
-if(id<.5&&N.y>.35&&p.z<-1.79&&p.z>-2.15&&x<.125)t=texture2D(dec,vec2(.25-p.x*1.55,.24+(p.z+1.97)*1.2));
+if(abs(N.x)>.42){vec4 q=vec4(-1.);
+if(id<.5&&x>.66&&x<.75&&p.z>-2.72&&p.z<-2.24&&p.y>.245&&p.y<.42)q=vec4((p.z+2.72)/.48,(p.y-.245)/.175,.5,0.);
+else if(id>.5&&x>.5&&p.z>2.02&&p.z<2.54&&p.y>.815&&p.y<.975)q=vec4((p.z-2.02)/.52,(p.y-.815)/.16,.75,0.);
+else if(id<.5&&x>.79&&p.z>-.935&&p.z<-.545&&p.y>.295&&p.y<.525)q=vec4((p.z+.935)/.39,(p.y-.295)/.23,.5,.1094);
+else if(id<.5&&x<.3&&p.z>-1.72&&p.z<-1.0&&p.y>.585&&p.y<.745)q=vec4((p.z+1.72)/.72,(p.y-.585)/.16,.75,.1094);
+if(q.x>=0.){if(sx>0.)q.x=1.-q.x;t=texture2D(dec,q.zw+q.xy*vec2(.25,.1094));}}
+if(id<.5&&N.y>.35&&p.z<-1.79&&p.z>-2.5&&x<.125)t=texture2D(dec,vec2(.25-p.x*1.55,.015+(p.z+2.5)*.68));
 if(id<.5&&p.z>-.2&&p.z<.03&&p.y<.02&&p.y>-.13&&N.z>.2&&x<.46)t=texture2D(dec,vec2(.75+p.x*.62,.375+(p.y+.045)*1.75));
 c=mix(c,t.rgb,t.a);if(id<.5){float d=9.;if(p.y>.62&&p.z>.12)d=min(abs(p.z-.36+(p.y-.8)*.3),abs(p.z-1.22));else if(x>.40&&p.z>-.7&&p.z<1.6)d=min(abs(p.z+.52),abs(p.z-1.05-(p.y-.4)*.5));else if(p.z<-.9&&p.z>-1.5)d=abs(p.z+1.18);c*=1.-.62*(1.-aa(d-.0022))*clamp(1.6-length(vViewPosition)/9.,0.,1.);}}
 if(id>3.5&&id<4.5){vec3 p=vO;c=mix(c1,c2,aa(p.y-.79));c=mix(c,c3,aa(.012-abs(p.y-.79)));c=mix(c,c3,aa(.018-abs(p.x)));}` : ''}
+${live ? '' : 'if(rb>.5&&vO.x>.1&&id<3.5){float r=length(vO.yz);if(r>.2265&&r<.25){vec3 h=.5+.5*cos(6.2832*(atan(vO.y,vO.z)/6.2832+vec3(0.,.33,.67)));c=mix(h*h*.8,vec3(.02,.12,.6),.15);}}'}
 if(id>1.5&&id<2.5){vec2 w=vO.xz*170.;vec2 f=fract(w);float k=step(.5,mod(floor(w.x)+floor(w.y),2.));float fade=clamp(1.-length(vViewPosition)/5.,0.,1.);c*=1.+(k-.5)*.55*fade;}
 if(id>5.5){float r=length(vO.yz);c*=.8+.5*smoothstep(.366,.375,r);c=mix(c,c*2.0+.01,smoothstep(.364,.373,r)*.6);}
 diffuseColor.rgb=mix(c,vec3(.14,.12,.09),uDirt*.5*clamp(1.-vO.y*1.4,0.,1.));}`)
@@ -104,9 +145,9 @@ const Z = new THREE.Vector3(), Yv = new THREE.Vector3(), Xv = new THREE.Vector3(
 const MW = 384, MH = 98, GW = .2187, GH = .0556, BULGE = .5;
 export class CarView {
   constructor(t, num, code, hi) {
-    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); const mat = this.mat = carMat(t, num, code, null, hi || !CarView.lite ? 1024 : 512), add = (g, m = mat, p = this.body) => { const q = new THREE.Mesh(g, m); q.renderOrder = -1; q.castShadow = q.receiveShadow = true; p.add(q); return q; };
+    this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body); const mat = this.mat = carMat(t, num, code, null, CarView.lite ? (hi ? 1024 : 512) : hi ? 2048 : 1024), add = (g, m = mat, p = this.body) => { const q = new THREE.Mesh(g, m); q.renderOrder = -1; q.castShadow = q.receiveShadow = true; p.add(q); return q; };
     this.shell = add(bodyOf(0)); this.mask = 0; this.full = true; this.ty = -1; this.driver = add(G.driver); this.flap = add(G.flap); this.flap.position.set(0, FLAP[0], FLAP[1]); this.steer = add(G.steer, G.steerMat); this.steer.position.copy(G.sp); this.axis = new THREE.Vector3(0, 0, 1);
-    this.wheels = [[-WX[0], -1.8, 'wf'], [WX[0], -1.8, 'wf'], [-WX[1], 1.8, 'wr'], [WX[1], 1.8, 'wr']].map(([x, z, k], i) => { const p = new THREE.Group(); p.position.set(x, WR, z); this.root.add(p); const f = new THREE.Group(); if (x < 0) f.rotation.y = Math.PI; p.add(f); const w = add(G[k], G.wheelMat, f), r = new THREE.Mesh(G.ring[k], G.ringMat[1]); w.add(r); return { p, w, r, k, a: 0, left: x < 0 }; });
+    this.wheels = [[-WX[0], -1.8, 'wf'], [WX[0], -1.8, 'wf'], [-WX[1], 1.8, 'wr'], [WX[1], 1.8, 'wr']].map(([x, z, k], i) => { const p = new THREE.Group(); p.position.set(x, WR, z); this.root.add(p); const f = new THREE.Group(); if (x < 0) f.rotation.y = Math.PI; p.add(f); const w = add(G[k], t.id === 'MCL' ? G.wheelMatR : G.wheelMat, f), r = new THREE.Mesh(G.ring[k], G.ringMat[1]); w.add(r); return { p, w, r, k, a: 0, left: x < 0 }; });
     this.far = add(lodOf(0, 1), carMat(t, num, code, mat.userData.u)); this.far.visible = false; this.sh = add(this.far.geometry, G.ghost ||= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); this.sh.visible = false; this.sm = 0; this.lv = 0; this.fm = 0;
     this.blob = new THREE.Mesh(G.blob, G.blobMat); this.blob.position.y = .02; this.blob.renderOrder = 2; this.root.add(this.blob); this.roll = this.pitch = this.heave = 0; this.fl = 0; this.hi = hi;
     if (hi) {

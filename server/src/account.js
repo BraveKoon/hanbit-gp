@@ -1,7 +1,7 @@
 // 계정: 아이디 하나가 Durable Object 하나다. 이메일이나 이름은 받지 않는다.
 // 비밀번호 원문은 서버에 오지 않는다. 브라우저가 PBKDF2로 바꾼 값(key)을 받아 소금을 쳐서 한 번 더 바꿔 저장한다.
 import { DurableObject } from 'cloudflare:workers';
-const DAY = 864e5, LIFE = 180 * DAY, SESS = 12, CORE = 64e3, GHOST = 16e4, GHOSTS = 40, BODY = 3e6;
+const DAY = 864e5, LIFE = 180 * DAY, SESS = 12, CORE = 64e3, GHOST = 16e4, GHOSTS = 160, BODY = 3e6;
 const ID = /^[a-z0-9_]{4,16}$/, KEY = /^[\w-]{43}$/, GK = /^[a-z0-9]{1,20}:[a-z]{1,12}$/, ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const enc = new TextEncoder(), hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''), rnd = (n) => crypto.getRandomValues(new Uint8Array(n));
 const sha = async (t) => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));

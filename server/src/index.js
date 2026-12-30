@@ -1,4 +1,4 @@
-// 한빛 GP 온라인 서버 (Cloudflare Workers + Durable Objects). 방 하나가 Durable Object 하나다.
+// 폴 포지션 온라인 서버 (Cloudflare Workers + Durable Objects). 방 하나가 Durable Object 하나다.
 // 서버는 방장과 참가자 사이에서 메시지를 전달만 하고, 경기 내용은 저장하지 않는다. 계정은 account.js에 있다.
 // 방장에게 가는/방장이 보내는 프레임: [참가자 번호][종류][내용]. 참가자는 머리글 없이 그대로 주고받는다.
 import { DurableObject } from 'cloudflare:workers';

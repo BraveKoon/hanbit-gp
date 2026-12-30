@@ -1,0 +1,20 @@
+// 휠 모양: 2026 피렐리 공식 사진처럼 살 열 개짜리 18인치 검은 휠에 가운데 너트, 살 사이로 보이는 브레이크 드럼. car.mjs가 부른다. +x가 바깥쪽
+import * as THREE from 'three'; import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+const PI = Math.PI, clean = (g, a) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position') g.deleteAttribute(k); return mergeVertices(toCreasedNormals(g, a), 1e-5); };
+// [x, 반지름]을 이은 단면을 축 둘레로 돌린다. 뒤쪽에서 앞쪽으로 이으면 면이 바깥을, 앞에서 뒤로 이으면 축을 본다
+const spin = (p, n, a = .6) => { const g = new THREE.LatheGeometry(p.map(([x, r]) => new THREE.Vector2(Math.max(r, 1e-4), x)), n); g.rotateZ(-PI / 2); return clean(g, a); };
+export function rimParts(k) {
+  const L = k === 'wf' ? .178 : .204, N = 10, W = .0085, RO = .213, dish = (r) => L - .030 - .030 * THREE.MathUtils.smoothstep(.215 - r, 0, .13), s = new THREE.Shape(); s.absarc(0, 0, .2262, 0, PI * 2); { const c = new THREE.Path(); c.absarc(0, 0, .058, 0, PI * 2, true); s.holes.push(c); } // 가운데는 허브가 덮는다
+  for (let i = 0; i < N; i++) { // 살과 살 사이의 구멍: 안쪽은 둥글게, 바깥쪽은 모서리만 둥글게
+    const h = new THREE.Path(), a0 = i / N * PI * 2, q = PI / N, P = (r, o, sd) => { const a = a0 + sd * q, x = Math.cos(a) * r, y = Math.sin(a) * r; return [x + Math.sin(a) * o * sd, y - Math.cos(a) * o * sd]; }, d = .100, rr = d * Math.sin(q) - W, tr = d * Math.cos(q), pt = [];
+    for (let j = 0; j <= 5; j++) pt.push(P(tr + (RO - .012 - tr) * j / 5, W, 1)); { const c = P(RO, W, 1), e = [Math.cos(a0 + q - .10) * RO, Math.sin(a0 + q - .10) * RO], b = pt.at(-1); for (const t of [.35, .7, 1]) pt.push([0, 1].map((v) => b[v] * (1 - t) ** 2 + 2 * c[v] * t * (1 - t) + e[v] * t * t)); } for (let j = 1; j < 4; j++) { const a = a0 + q - .10 - (2 * q - .20) * j / 4; pt.push([Math.cos(a) * RO, Math.sin(a) * RO]); }
+    const m = pt.map(([x, y]) => { const c = Math.cos(2 * a0), n = Math.sin(2 * a0); return [x * c + y * n, x * n - y * c]; }).slice(0, 9).reverse(); pt.push(...m); // 가운데 선에 대해 뒤집은 반대쪽
+    const cx = Math.cos(a0) * d, cy = Math.sin(a0) * d; for (let j = 1; j < 9; j++) { const a = a0 - PI / 2 - q - (PI - 2 * q) * j / 9; pt.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); }
+    pt.forEach(([x, y], j) => (j ? h.lineTo(x, y) : h.moveTo(x, y))); h.closePath(); s.holes.push(h);
+  }
+  let g = new THREE.ExtrudeGeometry(s, { depth: .020, bevelThickness: .003, bevelSize: .0024, bevelOffset: -.0012, bevelSegments: 1, curveSegments: 40 }); { const p = g.attributes.position, keep = []; for (let i = 0; i < p.count; i += 3) { let o = 1; for (let j = 0; j < 3; j++) { const r = Math.hypot(p.getX(i + j), p.getY(i + j)); if (r < .222 && r > .061) o = 0; } if (!o) keep.push(i, i + 1, i + 2); } const q = []; for (const i of keep) { const y = p.getX(i), z = p.getY(i); q.push(dish(Math.hypot(y, z)) + p.getZ(i) - .023, y, z); } g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); }
+  const f = dish(0), star = clean(g, .75), barrel = spin([...(k === 'wr' ? [[L - .006, .266], [L + .003, .2565]] : [[L - .002, .2488]]), [L + .004, .2465], [L + .004, .2395], [L - .003, .2345], [L - .020, .2285], [L - .034, .2255], [L - .060, .2235], [L - .095, .206], [-L * .25, .206], [-L * .72, .226], [-L + .012, .232], [-L + .002, .240], [-L, .2485]], 52), rim = mergeVertices(mergeGeometries([star, barrel].map((o) => o.toNonIndexed())), 1e-5);
+  const drum = spin([[-L * .80, 0], [-L * .80, .168], [-L * .74, .176], [L - .094, .176], [L - .088, .170], [L - .088, .150], [L - .093, .147], [L - .093, .112], [L - .086, .109], [L - .086, 0]], 40, .5);
+  const hub = spin([[f - .004, .0715], [f + .0016, .0705], [f + .0030, .0680], [f + .0030, .0470], [f - .006, .0450]], 40, .5), nut = spin([[f - .006, .0440], [f + .014, .0425], [f + .021, .0365], [f + .021, .0255], [f + .008, .0235]], 12, .2), axle = spin([[f + .008, .0240], [f + .0165, .0160], [f + .0165, 0]], 16, .4);
+  return [['rim', rim], ['drum', drum], ['hub', mergeVertices(mergeGeometries([hub, axle].map((o) => o.toNonIndexed())), 1e-5)], ['nut', nut]].map(([mat, g]) => ({ name: k + '_rim', mat, g }));
+}

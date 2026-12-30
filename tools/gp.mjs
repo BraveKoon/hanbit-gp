@@ -7,7 +7,7 @@ let t = 0, vsc = 0, order = all, pens = []; const dt = 1 / 120; const why = {};
 while (t < N * 110 + 60 && !all.every((e) => e.fin || e.out)) {
   R.time = t; if (cond === 'mixed') G.weather(R, t); G.tickVsc(R, dt, order[0].lap); if (R.vsc) vsc += dt;
   for (const e of all) { if (e.gone) continue; const c = e.car, r = T.rel(c.p.s); c.wet = R.wet; e.blue = e.car.lane ? null : G.blueFor(e, all, T.len); e.vcap = R.vsc ? G.vscCap(R, c.p.s) : 0;
-    if (!e.fin && r > -640 && r < -600 && e.asked !== e.lap && !e.pit.st) { e.asked = e.lap; const a = G.advise(e, R); if (a >= 0) { e.pit.st = 1; e.pit.ty = a; } }
+    if (!e.fin && r > T.pit.in0 - T.pit.lead - 60 && r < T.pit.in0 - T.pit.lead - 20 && e.asked !== e.lap && !e.pit.st) { e.asked = e.lap; const a = G.advise(e, R); if (a >= 0) { e.pit.st = 1; e.pit.ty = a; } }
     const was = e.pit.st, n0 = e.stops; let I = G.pitDrive(e, dt, all, R, true) || (t > e.dr.react ? e.dr.update(dt, e, all, t) : null); if (e.stops > n0) e.log += '>' + TYRES[c.ty].id + '@' + (e.lap + (r > 0 ? 0 : 1)); if (was === 3 && e.pit.st === 4) (why.stop ??= []).push(+e.pit.last.toFixed(1));
     if (c.dead && !e.out) { e.out = t; e.log += ' OUT L' + (e.lap + 1) + ' s' + (c.p.s | 0); G.callVsc(R, N < 5 ? 10 : 18); } if (e.out) { I = { thr: 0, brk: .35, raw: 0 }; if (t - e.out > 14) { e.gone = true; continue; } }
     if (I) { c.step(dt / 2, I); c.step(dt / 2, I); } const s = c.p.s; if (e.last - s > T.len / 2) { e.lap++; if (e.lap > 0) { const l = t - e.t0; if (!e.best || l < e.best) e.best = l; } e.t0 = t; if (!e.fin && (e.lap >= N || (all.some((o) => o.fin) && e.lap > 0))) e.fin = t + e.pen; } else if (s - e.last > T.len / 2) e.lap--; e.last = s; e.prog = e.lap * T.len + s; }

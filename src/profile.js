@@ -3,11 +3,11 @@ import { DAILY, FEATS, STEP } from './quests.js';
 const KEY = 'hanbit-gp-1', KEY2 = 'hanbit-gp-2', AK = 'hanbit-gp-acct', LS = globalThis.localStorage, SS = globalThis.sessionStorage;
 const read = (k, box = LS) => { try { return JSON.parse(box?.getItem(k) || 'null'); } catch { return null; } };
 const OWN = ['gfx', 'vol', 'school']; // 기기마다 다른 설정이라 계정에 올리지 않는다
-// 첫 버전의 기록은 한빛 서킷 기록으로 옮긴다
+// 첫 버전의 기록은 에이펙스 파크 기록으로 옮긴다
 const mig = (old) => { const o = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => ['hanbit:' + k, v])); return { best: o(old.best), bs: o(old.bs), ghost: old.ghost?.d ? { ['hanbit:' + old.ghost.cond]: { ...old.ghost, at: 0 } } : {} }; };
 const make = (p = {}, old = {}) => ({
   name: '', xp: 0, credits: 0, livery: 'team', owned: ['team'], story: { done: 0, trust: 0, seen: [] }, stats: {}, feats: {}, daily: null, ...p,
-  set: { track: 'hanbit', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || mig(old),
+  set: { track: 'melbourne', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || mig(old),
 });
 // 로그인한 상태는 한 덩어리(AK)로 저장한다: 아이디, 접속 열쇠, 마지막으로 서버와 맞춘 상태(base), 기록(p)
 const box = [SS, LS].find((b) => read(AK, b)?.p), saved = box && read(AK, box);

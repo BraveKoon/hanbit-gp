@@ -33,22 +33,24 @@ export function advise(e, R) {
 }
 
 // ---------- 피트레인 자동 주행 ----------
-export function pitPath(T, s, box) { const Q = T.pit, r = T.rel(s), m = Q.mid(r) / -Q.lane, L = T.line.dAt(s); let d = L + (Q.lane - L) * m; if (box !== null) d += (Q.box - Q.lane) * sm((r - box + 27) / 23) * (1 - sm((r - box - 4) / 25)); return d; }
+export function pitPath(T, s, box) { const Q = T.pit, r = T.rel(s), m = Q.mid(r) / -Q.lane, L = T.line.dAt(s); let K = Q.lead && r < Q.in1 ? L + (-5.4 - L) * sm((r - Q.in0 + Q.lead) / Math.max(40, Q.lead - 30)) : L; let d = K + (Q.lane - K) * m; if (box !== null) d += (Q.box - Q.lane) * sm((r - box + 27) / 23) * (1 - sm((r - box - 4) / 25)); return d; }
 // 피트 절차를 진행하고 조작값을 돌려준다. null이면 평소처럼 달린다
 export function pitDrive(e, dt, all, R, auto) {
   const c = e.car, T = R.T, Q = T.pit, q = e.pit, r = T.rel(c.p.s), v = Math.max(c.vx, 0), I = q.I; if (c.dead || !R.on) return null;
   if (q.st < 2) {
-    const inn = r > Q.in0 - 2 && r < Q.in0 + 60, lane = c.lane && r > Q.wall0 && r < Q.lim1; if (q.st === 1 && auto && inn) q.st = 2; else if (lane && r >= Q.lim0) q.st = 2; else return null;
+    const inn = r > Q.in0 - 2 - Q.lead && r < Q.in0 + 60 - Q.lead * .3, lane = c.lane && r > Q.wall0 && r < Q.lim1; if (q.st === 1 && auto && inn) q.st = 2; else if (lane && r >= Q.lim0) q.st = 2; else return null;
     q.over = 0; if (!auto && c.v > LIMIT + 1.2 && r < Q.lim0 + 6) { q.over = 1; q.speed = c.v * 3.6; }
   }
   if (q.st === 3) return hold(e, dt, all, R);
   const box = Q.boxS(e.ti); let cap; if (r < Q.lim0) cap = Math.sqrt(LIMIT * LIMIT + 2 * 25 * Math.max(0, Q.lim0 - r - 3)); else if (r < Q.lim1) cap = LIMIT - .35; else cap = R.set.at(c.p.s + v * .1, c.pace()) * .9;
-  if (r < Q.lim0) cap = Math.min(cap, R.set.at(c.p.s + v * .1, c.pace()) * .95);
+  if (r < Q.lim0) cap = Math.min(cap, R.set.at(c.p.s + v * .1, c.pace()) * (Q.lead ? .88 : .95));
+  if (Q.lead && r < Q.lim0) cap = Math.min(cap, Math.sqrt((R.wet > .1 ? 30 : 36) ** 2 + 2 * (R.wet > .1 ? 11 : 17) * Math.max(0, Q.in0 + 8 - r))); // 입구가 짧은 서킷은 미리 줄이고 오른쪽에 붙는다
+  if (auto && q.st === 2 && r > Q.wall0 + 1 && r < Q.lim1 && !c.lane) { q.st = e.me ? 1 : 0; if (e.dr) e.dr.off = c.p.d - T.line.dAt(c.p.s); return null; } // 입구를 놓치면 그대로 달린다
   if (q.st === 2) {
     let stop = box; for (const o of all) if (o !== e && o.ti === e.ti && !o.gone && o.pit && o.car.lane) { const g = T.rel(o.car.p.s); if (g > r && g < box + 3 && o.car.v < 12) stop = box - 8.8; } // 팀 동료가 먼저 작업 중이면 뒤에서 기다린다
     const g = stop - r; if (g < -5) q.st = 4; else { cap = Math.min(cap, g > .25 ? Math.sqrt(12 * g) : 0); if (g < 1 && v < 1.6 && stop === box) { c.vx = c.vy = c.r = 0; q.st = 3; q.serve = e.pen; q.wing = c.fw[0] + c.fw[1] > .12; q.fix = c.rw > .2 || c.fl > .45 || Math.max(...c.su) > .3; q.work = 2.0 + rnd(R.time + e.id) * .8 + (rnd(R.time * 1.7 + e.id) < .06 ? 2.4 : 0) + (q.wing ? 4.5 : 0) + (q.fix ? 5 : 0); q.t = 0; return hold(e, dt, all, R); } }
   }
-  for (const o of all) { if (o === e || o.gone) continue; const g = T.rel(o.car.p.s) - r; if (g > 0 && g < 45 && Math.abs(o.car.p.d - c.p.d) < 2.3) cap = Math.min(cap, g < 7.4 ? 0 : Math.sqrt(o.car.vx * o.car.vx + 14 * (g - 7.4))); }
+  for (const o of all) { if (o === e || o.gone) continue; const g = T.rel(o.car.p.s) - r, far = T.real && r < Q.lim0 && o.pit?.st > 1, w = far && g > 9 ? 9 : 2.3, vo = Math.max(0, o.car.vx); if (g > 0 && g < (far ? 110 : 45) && Math.abs(o.car.p.d - c.p.d) < w) cap = Math.min(cap, g < 7.4 ? 0 : Math.sqrt(vo * vo + 14 * (g - 7.4))); }
   const Ld = 4.5 + v * .28, s1 = c.p.s + Ld, o = T.pos(s1, pitPath(T, s1, q.st === 2 || r > box - 1 ? box : null), q.o || (q.o = {})), dx = o.x - c.x, dz = o.z - c.z, sn = Math.sin(c.psi), cs = Math.cos(c.psi), f = -sn * dx - cs * dz, l = -cs * dx + sn * dz, k = 2 * l / Math.max(9, f * f + l * l);
   I.raw = clamp(P.L * k + (k * v - c.r) * .05, -.33, .33); const d = cap - v; I.thr = d > 0 ? clamp(d * .35 + (v < 3 ? .12 : 0), 0, 1) : 0; I.brk = d < -.4 ? clamp(-d * .22, 0, 1) : 0; if (cap === 0 && v < 1) { c.vx *= .8; I.brk = 1; }
   if (r > Q.out1 - 30 || (!auto && r > Q.wall1 + 40)) { q.st = 0; c.lane = 0; if (e.dr) e.dr.off = c.p.d - T.line.dAt(c.p.s); }
