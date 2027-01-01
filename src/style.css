@@ -159,3 +159,5 @@ body.cockpit #tower li:not(.nr){display:none}
 .spec li span{white-space:nowrap}.tracks li button,.chaps li button{border-radius:0!important}
 @media(max-height:500px){.modes:hover button:focus-visible:not(:hover){height:66px}.spec li{grid-template-columns:76px 1fr}}
 .talk h3 small{font-family:var(--ko)}
+#menu .opt small.must{display:block;margin-top:2px}.opt small.must b{color:var(--ink)}
+#scr.s-settings .opts{grid-column:1/-1;width:100%;max-width:620px}

@@ -1,0 +1,6 @@
+// 홈 화면 아이콘(public/icon-*.png)을 만든다: node tools/icon.mjs
+import { deflateSync, crc32 } from 'node:zlib'; import { writeFileSync } from 'node:fs';
+const bars = [[[255, 212, 38], 6.2], [[37, 224, 124], 12.7], [[168, 38, 255], 19.2]], bg = [21, 10, 36], chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(d.length + 12); o.writeUInt32BE(d.length); b.copy(o, 4); o.writeUInt32BE(crc32(b), d.length + 8); return o; };
+for (const n of [180, 192, 512]) { const S = 4, raw = Buffer.alloc(n * (n * 3 + 1));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const c = [0, 0, 0]; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const u = (x + (i + .5) / S) / n * 32, v = (y + (j + .5) / S) / n * 32; let q = bg; if (v > 10 && v < 22) for (const [col, x0] of bars) { const e = u - x0 - (22 - v) * .28; if (e > 0 && e < 4.6) q = col; } for (let k = 0; k < 3; k++) c[k] += q[k]; } for (let k = 0; k < 3; k++) raw[y * (n * 3 + 1) + 1 + x * 3 + k] = Math.round(c[k] / S / S); }
+  const h = Buffer.alloc(13); h.writeUInt32BE(n); h.writeUInt32BE(n, 4); h[8] = 8; h[9] = 2; writeFileSync(`public/icon-${n}.png`, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', h), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))])); }

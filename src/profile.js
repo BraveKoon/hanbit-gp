@@ -2,10 +2,10 @@
 import { DAILY, FEATS, STEP } from './quests.js'; import { trackDef } from './tracks.js';
 const KEY = 'hanbit-gp-1', KEY2 = 'hanbit-gp-2', AK = 'hanbit-gp-acct', LS = globalThis.localStorage, SS = globalThis.sessionStorage;
 const read = (k, box = LS) => { try { return JSON.parse(box?.getItem(k) || 'null'); } catch { return null; } };
-const OWN = ['gfx', 'vol', 'school']; // 기기마다 다른 설정이라 계정에 올리지 않는다
+const OWN = ['gfx', 'vol', 'school', 'full', 'vib']; // 기기마다 다른 설정이라 계정에 올리지 않는다
 const make = (p = {}, old = {}) => { const n = {
   name: '', xp: 0, credits: 0, livery: 'team', owned: ['team'], story: { done: 0, trust: 0, seen: [] }, stats: {}, feats: {}, daily: null, ...p,
-  set: { track: 'melbourne', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', ...old.set, ...p.set }, rec: p.rec || { best: {}, bs: {}, ghost: {} },
+  set: { track: 'melbourne', laps: 3, level: 'normal', cond: 'day', gfx: 'auto', team: 0, vol: .8, field: 20, tyre: 'auto', quali: 0, school: 'off', full: 'off', vib: 1, ...old.set, ...p.set }, rec: p.rec || { best: {}, bs: {}, ghost: {} },
 }; n.set.track = trackDef(n.set.track).id; return n; }; // 없어진 서킷을 골라 둔 기록은 첫 서킷으로
 // 로그인한 상태는 한 덩어리(AK)로 저장한다: 아이디, 접속 열쇠, 마지막으로 서버와 맞춘 상태(base), 기록(p)
 const box = [SS, LS].find((b) => read(AK, b)?.p), saved = box && read(AK, box);
